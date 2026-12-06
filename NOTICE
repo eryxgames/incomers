@@ -1,0 +1,10 @@
+INCOMERS
+Copyright 2026 Dan Sandner (https://eryxian.com)
+
+Licensed under the Apache License, Version 2.0 (see the LICENSE file).
+
+INCOMERS runs on CLIo, a command-line game engine
+(https://github.com/eryxgames/CLIo), copyright 2024-2026 Daniel Sandner,
+also under the Apache License, Version 2.0. Releases of this game carry a
+copy of that engine, with engine/invaders.py and the changes of
+patches/clio-waves.patch added to it.

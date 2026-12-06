@@ -1,0 +1,219 @@
+{
+ "march": [
+  {
+   "wave": "square",
+   "freq": [
+    95,
+    70
+   ],
+   "dur": 0.07,
+   "vol": 0.35
+  }
+ ],
+ "shoot": [
+  {
+   "wave": "square",
+   "freq": [
+    980,
+    320
+   ],
+   "dur": 0.07,
+   "vol": 0.22
+  }
+ ],
+ "enemy_shoot": [
+  {
+   "wave": "saw",
+   "freq": [
+    300,
+    140
+   ],
+   "dur": 0.09,
+   "vol": 0.18
+  }
+ ],
+ "kill": [
+  {
+   "wave": "noise",
+   "noise_rate": 5000,
+   "freq": 0,
+   "dur": 0.12,
+   "vol": 0.35,
+   "decay": 0.108,
+   "sustain": 0
+  },
+  {
+   "wave": "square",
+   "freq": [
+    420,
+    90
+   ],
+   "dur": 0.1,
+   "vol": 0.2
+  }
+ ],
+ "clang": [
+  {
+   "wave": "triangle",
+   "freq": [
+    1500,
+    1300
+   ],
+   "dur": 0.04,
+   "vol": 0.22
+  }
+ ],
+ "hurt": [
+  {
+   "wave": "noise",
+   "noise_rate": 1800,
+   "freq": 0,
+   "dur": 0.3,
+   "vol": 0.5,
+   "decay": 0.27,
+   "sustain": 0
+  },
+  {
+   "wave": "square",
+   "freq": [
+    220,
+    50
+   ],
+   "dur": 0.3,
+   "vol": 0.3
+  }
+ ],
+ "die": [
+  {
+   "wave": "noise",
+   "noise_rate": 1200,
+   "freq": 0,
+   "dur": 0.7,
+   "vol": 0.55,
+   "decay": 0.63,
+   "sustain": 0
+  },
+  {
+   "wave": "square",
+   "freq": [
+    180,
+    30
+   ],
+   "dur": 0.7,
+   "vol": 0.3
+  }
+ ],
+ "pickup": [
+  {
+   "wave": "triangle",
+   "freq": [
+    620,
+    1240
+   ],
+   "dur": 0.12,
+   "vol": 0.25
+  }
+ ],
+ "overheat": [
+  {
+   "wave": "saw",
+   "freq": [
+    440,
+    110
+   ],
+   "dur": 0.3,
+   "vol": 0.3
+  }
+ ],
+ "land": [
+  {
+   "wave": "square",
+   "freq": [
+    160,
+    80
+   ],
+   "dur": 0.35,
+   "vol": 0.4
+  }
+ ],
+ "rogue": [
+  {
+   "wave": "saw",
+   "freq": [
+    500,
+    1100
+   ],
+   "dur": 0.14,
+   "vol": 0.2
+  }
+ ],
+ "blast": [
+  {
+   "wave": "noise",
+   "noise_rate": 1500,
+   "freq": 0,
+   "dur": 0.28,
+   "vol": 0.5,
+   "decay": 0.25200000000000006,
+   "sustain": 0
+  }
+ ],
+ "clear": [
+  {
+   "wave": "triangle",
+   "freq": [
+    440,
+    880
+   ],
+   "dur": 0.18,
+   "vol": 0.3
+  },
+  {
+   "wave": "triangle",
+   "freq": [
+    660,
+    1320
+   ],
+   "dur": 0.3,
+   "vol": 0.25
+  }
+ ],
+ "place": [
+  {
+   "wave": "square",
+   "freq": 720,
+   "dur": 0.03,
+   "vol": 0.2
+  }
+ ],
+ "no": [
+  {
+   "wave": "square",
+   "freq": 120,
+   "dur": 0.08,
+   "vol": 0.25
+  }
+ ],
+ "signal": [
+  {
+   "wave": "triangle",
+   "freq": [
+    520,
+    900
+   ],
+   "dur": 0.1,
+   "vol": 0.25
+  }
+ ],
+ "launch": [
+  {
+   "wave": "saw",
+   "freq": [
+    180,
+    820
+   ],
+   "dur": 0.3,
+   "vol": 0.3
+  }
+ ]
+}

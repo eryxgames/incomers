@@ -1,0 +1,124 @@
+{
+ "grunt": {
+  "name": "Grunt",
+  "char": "g",
+  "sprite": "inv_grunt",
+  "color": "#e8e8e0",
+  "hp": 1,
+  "cost": 1,
+  "score": 10,
+  "fire": 9,
+  "shot": 3.6,
+  "about": "Cheap. Holds the formation together and fires now and then."
+ },
+ "shield": {
+  "name": "Shield",
+  "char": "s",
+  "sprite": "inv_shield",
+  "color": "#9fb4c8",
+  "hp": 2,
+  "cost": 3,
+  "score": 30,
+  "fire": 0,
+  "skills": [
+   {
+    "skill": "armor",
+    "power": 1.5
+   }
+  ],
+  "drops": "pierce",
+  "about": "Armoured: one hit only opens it for a moment. It takes quick, repeated fire. It never fires."
+ },
+ "bomber": {
+  "name": "Bomber",
+  "char": "b",
+  "sprite": "inv_bomber",
+  "color": "#e0a040",
+  "hp": 2,
+  "cost": 4,
+  "score": 40,
+  "fire": 6,
+  "shot": 3.6,
+  "skills": [
+   {
+    "skill": "bomb",
+    "power": 1.2
+   }
+  ],
+  "drops": "blast",
+  "about": "Slow bombs that burst wide where the platform stands. They force it to move."
+ },
+ "diver": {
+  "name": "Diver",
+  "char": "d",
+  "sprite": "inv_diver",
+  "color": "#ff6a5a",
+  "hp": 1,
+  "cost": 2,
+  "score": 25,
+  "fire": 0,
+  "skills": [
+   {
+    "skill": "dive",
+    "every": 7
+   }
+  ],
+  "drops": "spread",
+  "about": "Leaves the formation by itself and rams the platform. One hit stops it."
+ },
+ "jammer": {
+  "name": "Jammer",
+  "char": "j",
+  "sprite": "inv_jammer",
+  "color": "#b07cff",
+  "hp": 1,
+  "cost": 4,
+  "score": 50,
+  "fire": 0,
+  "skills": [
+   {
+    "skill": "jam",
+    "power": 5
+   }
+  ],
+  "drops": "coolant",
+  "about": "While it lives the platform's gun runs hot. Keep it behind the others."
+ },
+ "carrier": {
+  "name": "Carrier",
+  "char": "c",
+  "sprite": "inv_carrier",
+  "color": "#8fd14f",
+  "hp": 2,
+  "cost": 4,
+  "score": 40,
+  "fire": 9,
+  "skills": [
+   {
+    "skill": "split",
+    "into": "grunt",
+    "count": 2
+   }
+  ],
+  "drops": "twin",
+  "about": "Shot down, it lets two rogues loose."
+ },
+ "marker": {
+  "name": "Marker",
+  "char": "m",
+  "sprite": "inv_marker",
+  "color": "#ffd84a",
+  "hp": 1,
+  "cost": 3,
+  "score": 50,
+  "fire": 0,
+  "skills": [
+   {
+    "skill": "mark",
+    "power": 0.5
+   }
+  ],
+  "drops": "rapid",
+  "about": "The invaders beside it fire twice as often. Cut it out and the fire slackens."
+ }
+}

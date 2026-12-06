@@ -1,0 +1,198 @@
+{
+ "h1": {
+  "name": "HOLD 1: Remain in formation",
+  "side": "hold",
+  "field": [
+   11,
+   10
+  ],
+  "land": 3,
+  "intro": [
+   "IN/CO conditioning, module HOLD.",
+   "They come down a rank at every edge. Three down and the sector is theirs.",
+   "An invader with nobody beside it leaves the formation and comes for you.",
+   "Your gun heats with every shot. Let it cool."
+  ],
+  "formation": [
+   "gggggggg",
+   "gggggggg",
+   "gggggggg"
+  ],
+  "rules": {
+   "shots": 3
+  },
+  "platform": {
+   "kind": "ship",
+   "sprite": "platform_ship",
+   "lives": 3
+  }
+ },
+ "h2": {
+  "name": "HOLD 2: Cover",
+  "side": "hold",
+  "field": [
+   11,
+   10
+  ],
+  "land": 3,
+  "intro": [
+   "A shield shrugs off a single hit. Hit it again at once, and again.",
+   "Divers come on their own. Markers make their neighbours fire faster."
+  ],
+  "formation": [
+   "gdgmmgdg",
+   "gggggggg",
+   "sgsggsgs"
+  ],
+  "rules": {
+   "shots": 4
+  },
+  "platform": {
+   "kind": "ship",
+   "sprite": "platform_ship",
+   "lives": 3
+  }
+ },
+ "h3": {
+  "name": "HOLD 3: On rails",
+  "side": "hold",
+  "field": [
+   11,
+   10
+  ],
+  "land": 3,
+  "intro": [
+   "A rail platform: it stops only at its six stops.",
+   "Bombs burst wide. The jammers at the back heat your gun for as long as they live.",
+   "Survival is optional."
+  ],
+  "formation": [
+   "jggccggj",
+   "gbgmmgbg",
+   "dgsggsgd"
+  ],
+  "platform": {
+   "kind": "rail",
+   "sprite": "platform_rail",
+   "lives": 4,
+   "stops": [
+    0,
+    2,
+    4,
+    6,
+    8,
+    10
+   ],
+   "speed": 10
+  }
+ },
+ "p1": {
+  "name": "PACIFY 1: Sweeper",
+  "side": "send",
+  "field": [
+   11,
+   10
+  ],
+  "land": 3,
+  "grid": [
+   8,
+   4
+  ],
+  "budget": 16,
+  "roster": [
+   "grunt",
+   "shield",
+   "bomber"
+  ],
+  "profile": "sweeper",
+  "intro": [
+   "IN/CO conditioning, module PACIFY. Not an invasion.",
+   "Spend the requisition on a formation, then lead it down.",
+   "Three of yours down, or the platform gone, and the target is pacified."
+  ],
+  "formation": [
+   "gggggggg",
+   "gggggggg"
+  ],
+  "platform": {
+   "kind": "ship",
+   "sprite": "platform_ship",
+   "lives": 3
+  }
+ },
+ "p2": {
+  "name": "PACIFY 2: Sniper",
+  "side": "send",
+  "field": [
+   11,
+   10
+  ],
+  "land": 3,
+  "grid": [
+   8,
+   4
+  ],
+  "budget": 18,
+  "roster": [
+   "grunt",
+   "shield",
+   "diver",
+   "carrier",
+   "marker"
+  ],
+  "profile": "sniper",
+  "intro": [
+   "This one picks off whatever cost you most.",
+   "Give it something to look at."
+  ],
+  "formation": [
+   "gggggg",
+   "gggggg"
+  ],
+  "platform": {
+   "kind": "ship",
+   "sprite": "platform_ship",
+   "lives": 3
+  }
+ },
+ "p3": {
+  "name": "PACIFY 3: Camper",
+  "side": "send",
+  "field": [
+   11,
+   10
+  ],
+  "land": 3,
+  "grid": [
+   8,
+   5
+  ],
+  "budget": 22,
+  "roster": [
+   "grunt",
+   "shield",
+   "bomber",
+   "diver",
+   "jammer",
+   "carrier",
+   "marker"
+  ],
+  "profile": "camper",
+  "intro": [
+   "It holds the left of the field and will not be drawn out.",
+   "Enjoy the simulation."
+  ],
+  "formation": [
+   "gggggg",
+   "gggggg"
+  ],
+  "rules": {
+   "drop": 0.6
+  },
+  "platform": {
+   "kind": "ship",
+   "sprite": "platform_ship",
+   "lives": 3
+  }
+ }
+}

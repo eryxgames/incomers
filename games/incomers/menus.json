@@ -1,0 +1,76 @@
+{
+ "modules": {
+  "title": "IN/CO  Instruction & Neuro-Conditioning Office",
+  "status": "READY",
+  "items": [
+   {
+    "kind": "head",
+    "label": "HOLD: you are the platform"
+   },
+   {
+    "id": "h1",
+    "label": "HOLD 1: Remain in formation",
+    "hint": "Three ranks of grunts. Learn the beat and the heat.",
+    "effects": [
+     {
+      "goto": "h1"
+     }
+    ]
+   },
+   {
+    "id": "h2",
+    "label": "HOLD 2: Cover",
+    "hint": "Shields, divers, markers; pickups for the gun.",
+    "effects": [
+     {
+      "goto": "h2"
+     }
+    ]
+   },
+   {
+    "id": "h3",
+    "label": "HOLD 3: On rails",
+    "hint": "A rail platform under bombers and jammers.",
+    "effects": [
+     {
+      "goto": "h3"
+     }
+    ]
+   },
+   {
+    "kind": "head",
+    "label": "PACIFY: you send the incomers"
+   },
+   {
+    "id": "p1",
+    "label": "PACIFY 1: Sweeper",
+    "hint": "16 points against a platform that never looks up.",
+    "effects": [
+     {
+      "goto": "p1"
+     }
+    ]
+   },
+   {
+    "id": "p2",
+    "label": "PACIFY 2: Sniper",
+    "hint": "18 points against one that shoots what cost you most.",
+    "effects": [
+     {
+      "goto": "p2"
+     }
+    ]
+   },
+   {
+    "id": "p3",
+    "label": "PACIFY 3: Camper",
+    "hint": "22 points against one that will not leave its corner.",
+    "effects": [
+     {
+      "goto": "p3"
+     }
+    ]
+   }
+  ]
+ }
+}

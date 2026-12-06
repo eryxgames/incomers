@@ -1,0 +1,100 @@
+# INCOMERS
+
+**They're just incoming.**
+
+An invaders game for the terminal, played from both sides, on the [CLIo](https://github.com/eryxgames/CLIo) engine.
+
+- **HOLD**: you are the platform. A formation marches down to a beat that quickens as its ranks thin. Your gun
+  heats with every shot and locks when it is too hot. An invader left with nobody beside it goes rogue and comes
+  for you.
+- **PACIFY**: you send the incomers. Spend a requisition on a formation, set it out on the grid, then lead it down:
+  choose the leader, fire, and give four orders (Shift, Drop, Volley, Break) against a platform flown by a pilot
+  with a habit you can use.
+
+A conditioning simulation by IN/CO, the Instruction & Neuro-Conditioning Office. Please remain in formation.
+Survival is optional. Not an invasion. Enjoy the simulation.
+
+This is a prototype (0.1.0): six waves, seven kinds of incomer, two platforms, three pilots.
+
+## Play
+
+Needs Python 3.8 or newer, and nothing else.
+
+```
+python incomers.py                 # the console: choose a module
+python incomers.py --level h1      # straight into a wave: h1 h2 h3 (hold), p1 p2 p3 (pacify)
+```
+
+In the repository the first run fetches CLIo (a pinned commit) into `build/clio` and adds the wave engine to it.
+A release zip has the engine in it already.
+
+| | Keys |
+| --- | --- |
+| HOLD | Left / Right: a tap is half a slot, held it slides. Space fires (held: keeps firing). |
+| PACIFY, the draft | Arrows move the cursor. Space sets down, Z takes back. 1-7 or Tab picks the kind. R fills the row, C clears. Enter launches. |
+| PACIFY, the descent | Left / Right choose the leader, Space makes it fire. 1 Shift, 2 Drop, 3 Volley, 4 Break. |
+| Both | Esc: the menu (options, keys, leave). |
+
+On a phone (Termux, or the web page) the picture takes taps: its sides move and its middle fires; in a draft a
+tap sets or takes an invader, and a tap on a kind's name picks it.
+
+Every CLIo option works: `--style`, `--no-sound`, `--ascii`, `--glyphs safe`, `--width`, `--keys`,
+`--get-picture`, `--get-motion` (`python incomers.py --help`).
+
+## Change it
+
+The game is data: `games/incomers/`.
+
+| File | Holds |
+| --- | --- |
+| `invaders.json` | The kinds of incomer: sprite, hits, cost, fire, **skills** (`armor`, `bomb`, `dive`, `jam`, `split`, `mark`), what it drops. |
+| `waves.json` | The waves: side (`hold` / `send`), formation, field, platform, budget and roster, pilot, rules of the beat. |
+| `sprites.json` | The pictures, as letters and a palette: 11×8 for a big window, 6×4 and 3×2 (`lod`) for smaller ones; `frames` are the steps. |
+| `sounds.json`, `menus.json`, `scenes.json`, `texts.json`, `game.json` | Sounds, the console's list, what follows a wave, the words. |
+
+```
+python incomers.py --edit          # the CLIo editor, a page in your browser: forms for all of it, a pixel editor
+python incomers.py --check         # what the engine finds wrong
+```
+
+The editor has *Invaders* and *Waves* among its kinds, and *Sprites* opens the pixel editor. Its **Play** button
+plays the game as edited. The rules are written up in CLIo's guide once built: `build/clio/docs/AUTHORING.md`,
+"Waves of invaders".
+
+## Build
+
+```
+python tools/build.py                                   # build/clio: CLIo + waves
+python tools/build.py --test                            # the wave engine's tests and the game's
+python tools/build.py --web dist/incomers-html5.zip     # the upload for itch.io (plays in the browser)
+python tools/build.py --zip dist/incomers-desktop.zip   # engine + game + launcher, to unpack and play
+```
+
+**itch.io**: make an HTML project, upload `incomers-html5.zip`, tick *This file will be played in the browser*
+and, under embed options, *SharedArrayBuffer support*. `index.html` goes straight to the game; with `?edit` it
+opens the editor on it. It is CLIo's own play page, so it behaves as CLIo's games do there.
+
+## What is where
+
+```
+incomers.py                 the launcher
+games/incomers/             the game (data only)
+engine/invaders.py          the wave engine: a new kind of CLIo scene ("wave"), written to go into CLIo
+patches/clio-waves.patch    the lines that tell CLIo's loader, scenes, editor and guide about it
+tests/test_invaders.py      the wave engine's tests
+tests/test_incomers.py      the game's: every wave can be won and lost, the pictures fit, it plays on the web page
+tools/build.py              fetches CLIo at a pinned commit, adds the above, packs
+docs/DESIGN.md              the rules and the numbers behind them
+```
+
+When `engine/invaders.py` and the patch are in CLIo itself, set `CLIO_HOME` to that checkout (or raise the pin
+in `tools/build.py`) and this repository is the game folder and a packer.
+
+**CLIo's optional libraries.** The game runs inside a whole CLIo, so CLIo Picture, CLIo Motion's C core and
+Ballistic are found as in any CLIo game (`--get-picture`, `CLIO_PICTURE_LIB`, ...). A wave does not need them:
+its picture is a few thousand pixels, drawn in Python in 0.5 to 3 ms a frame against a tick of 50 ms. They
+start to matter if the game grows a first-person level, a vector display or a crowd of bodies.
+
+## Licence
+
+Apache-2.0 (see `LICENSE` and `NOTICE`). Copyright 2026 Dan Sandner.

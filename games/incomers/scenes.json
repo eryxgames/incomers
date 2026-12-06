@@ -1,0 +1,215 @@
+[
+ {
+  "id": "console",
+  "name": "IN/CO conditioning console",
+  "description": "A couch, a visor, a list of modules. {key}HOLD{/}: you are the platform. {key}PACIFY{/}: you send the incomers. {hint}(modules: the list; quit: wake up){/}",
+  "on_enter": [
+   {
+    "menu": "modules"
+   }
+  ],
+  "actions": {
+   "modules": {
+    "do": [
+     {
+      "menu": "modules"
+     }
+    ]
+   },
+   "menu": {
+    "do": [
+     {
+      "menu": "modules"
+     }
+    ]
+   }
+  },
+  "exits": []
+ },
+ {
+  "id": "h1",
+  "name": "HOLD 1: Remain in formation",
+  "description": "The module loads.",
+  "wave": "h1",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "set": "h1_done"
+   },
+   {
+    "say": "Module HOLD 1 passed. Please remain in formation."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "Survival is optional. The module resets."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ },
+ {
+  "id": "h2",
+  "name": "HOLD 2: Cover",
+  "description": "The module loads.",
+  "wave": "h2",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "set": "h2_done"
+   },
+   {
+    "say": "Module HOLD 2 passed."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "Survival is optional. The module resets."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ },
+ {
+  "id": "h3",
+  "name": "HOLD 3: On rails",
+  "description": "The module loads.",
+  "wave": "h3",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "set": "h3_done"
+   },
+   {
+    "say": "Module HOLD 3 passed. Conditioning nominal."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "Survival is optional. The module resets."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ },
+ {
+  "id": "p1",
+  "name": "PACIFY 1: Sweeper",
+  "description": "The module loads.",
+  "wave": "p1",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "set": "p1_done"
+   },
+   {
+    "say": "Target pacified. It was not an invasion."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "The formation is spent. Requisition is refilled; the module resets."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ },
+ {
+  "id": "p2",
+  "name": "PACIFY 2: Sniper",
+  "description": "The module loads.",
+  "wave": "p2",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "set": "p2_done"
+   },
+   {
+    "say": "Target pacified."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "The formation is spent. Requisition is refilled; the module resets."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ },
+ {
+  "id": "p3",
+  "name": "PACIFY 3: Camper",
+  "description": "The module loads.",
+  "wave": "p3",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "set": "p3_done"
+   },
+   {
+    "say": "Target pacified. Enjoy the simulation."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "The formation is spent. Requisition is refilled; the module resets."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ }
+]

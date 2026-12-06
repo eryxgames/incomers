@@ -1,0 +1,22 @@
+{
+ "id": "incomers",
+ "title": "INCOMERS",
+ "subtitle": "They're just incoming.",
+ "description": "An invaders game played from both sides. HOLD: keep a platform alive under a formation that marches to a beat. PACIFY: spend a requisition on incomers and lead them down yourself. A conditioning simulation by IN/CO.",
+ "author": "Dan Sandner",
+ "version": "0.1.0",
+ "license": "Apache-2.0",
+ "initial_scene": "console",
+ "style": "console",
+ "show_title": true,
+ "menus": "bar",
+ "menu_look": "terminal",
+ "menu_border": "single",
+ "title_banner": {
+  "style": "pixel",
+  "palette": "ice"
+ },
+ "help": "At the console, 'modules' opens the list. In a wave: Esc is the menu, with its keys.",
+ "about": "Please remain in formation. Survival is optional. Not an invasion. Enjoy the simulation.",
+ "invaders": {}
+}

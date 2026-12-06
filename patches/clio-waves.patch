@@ -1,0 +1,270 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index ab20bf8..7fa422f 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -5,6 +5,16 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
+ ## Unreleased
+ 
+ ### Added
++- **Waves of invaders**: a formation that marches down on a platform to a beat, played in real
++  time from either side (`waves.json`, `invaders.json`, a scene's `"wave"`; engine/invaders.py).
++  `side: "hold"`: the player is the platform - a tap is half a slot, a held key slides, the gun
++  heats and locks, pickups set its trigger, payload and barrel; a `ship` or a `rail`. `side:
++  "send"`: the player spends a `budget` on kinds of a `roster`, sets them out on a grid, and
++  leads them down - a leader that fires, and four orders paid in command - against a platform
++  flown by a `profile` (`sweeper`, `sniper`, `camper`, `ace`, a game's own). Invader kinds are
++  data: a sprite with its steps and smaller drawings, hits, cost, fire, and skills (`armor`,
++  `bomb`, `dive`, `jam`, `split`, `mark`); one with nobody beside it goes rogue. Both files have
++  forms in the editor. Whole numbers and no chance, as arcade stages: a journal plays back.
+ - **Songs**: a realm's `"songs"` are lines of `if` and `say`; when the realm ends, each hero it
+   had - the living, then the fallen - is given the first line that holds of him, and they are
+   said under the last words (`songs_name`, `fallen_word`; `songs` at the prompt says them as
+diff --git a/docs/AUTHORING.md b/docs/AUTHORING.md
+index b0d98e1..9fbb4bc 100644
+--- a/docs/AUTHORING.md
++++ b/docs/AUTHORING.md
+@@ -3012,6 +3012,76 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
+ 
+ `--level ID` starts a game at the scene that plays stage ID, as for levels.
+ 
++## Waves of invaders
++
++A wave is a formation of invaders that marches down on a platform, played in real time from
++either side. `"wave": "id"` in the scene; the wave in `waves.json`, the kinds of invaders in
++`invaders.json`:
++
++```json
++{"first_contact": {"name": "First contact", "side": "hold", "field": [11, 10], "land": 3,
++                   "formation": ["gggggggg",
++                                 "gmggggmg",
++                                 ".sgssgs."],
++                   "platform": {"kind": "ship", "sprite": "platform_ship", "lives": 3}}}
++```
++
++```json
++{"shield": {"name": "Shield", "char": "s", "sprite": "inv_shield", "hp": 2, "cost": 3, "score": 30,
++            "fire": 0, "skills": [{"skill": "armor", "power": 1.5}], "drops": "pierce",
++            "about": "One hit only opens it for a moment."}}
++```
++
++The field is `field` slots across and down; an invader, and the platform, fill a slot. The
++formation steps half a slot on a **beat** and comes down at each edge; the beat shortens as the
++ranks thin (`rules.beat`: seconds with every invader, with one). Those that reach the platform's
++row are **down**; `land` of them end the wave. An invader with nobody beside it (left, right,
++above, below) leaves the formation: a **rogue**, quick, with one hit left, that goes for the
++platform and rams it. Only the lowest invader of a column fires.
++
++| A wave's key | Meaning |
++| --- | --- |
++| `side` | `hold`: the player is the platform, and wins when no invader is left. `send`: the player drafts and leads the invaders, and wins when `land` are down or the platform is gone. |
++| `formation` | A rank a line, an invader's `char` a slot, `.` an empty one. For `send` it is the draft the player starts from. |
++| `field`, `land` | Slots across and down (`[11, 10]`); invaders down that end it (3). |
++| `platform` | `kind` (`ship`: moves freely; `rail`: only between its `stops`), `sprite`, `lives`, `speed`, the gun's `every`, `shot`, `heat`, `cool`, `limit`, `resume`. |
++| `budget`, `roster`, `grid` | `send`: the points to spend, the kinds on offer, the draft's `[columns, rows]`. |
++| `profile` | Who flies the platform when the player does not: `sweeper`, `sniper`, `camper`, `ace`, one of the game's own, or an object. |
++| `rules` | `beat`, `step`, `drop`, `top`, `rogue`, `shots` (invaders' shots in the air at most), `pickup`. |
++| `intro`, `music`, `on_won`, `on_lost`, `death_text` | As a stage has them. The scene's `on_wave_won`, `on_wave_lost`, `on_wave_quit` come first. |
++
++| An invader's key | Meaning |
++| --- | --- |
++| `char` | Its letter in a formation. |
++| `sprite` | A sprite of `sprites.json`. Its `frames` are its steps (one a beat); its `lod` are smaller drawings for smaller windows - the largest that fits a slot is drawn, and where a sprite has no `lod` the engine shrinks it. No sprite: the engine's own, in `color`. |
++| `hp`, `cost`, `score` | Hits it takes; its price in a draft; what shooting it is worth. |
++| `fire`, `shot`, `damage` | Seconds between its shots (0: never), how fast they fly (slots a second), lives one takes. |
++| `skills` | A list of `{"skill": name, ...}`: `armor` (a hit only opens it for `power` seconds; the hits that follow count), `bomb` (slow shots that burst `power` slots wide), `dive` (leaves the formation every `every` seconds), `jam` (heats the platform's gun by `power` a second), `split` (dead, it is `count` rogues of `into`), `mark` (those beside it fire faster). |
++| `drops` | In a wave to hold: the pickup it leaves (`rapid`, `burst`, `pierce`, `blast`, `twin`, `spread`, `coolant`, `life`). |
++| `about` | What a draft says of it. |
++
++**The gun** heats with every shot and cools between them; at `limit` it locks until it is down
++to `resume`. A pickup sets one of its three slots for a time: the trigger (`rapid`, `burst`), the
++payload (`pierce`, `blast`) or the barrel (`twin`, `spread`).
++
++**Sending** has two parts. In the **draft** the arrows move a cursor over the grid, Space sets
++down the kind picked (1-9, Tab), Z takes one back, R fills the row, Enter launches. Then the
++formation comes on by itself and the player leads: Left and Right choose the **leader** (the
++lowest invader of a column), Space makes it fire, and four orders are paid for in command, which
++comes back a point every few beats: 1 Shift (turn round), 2 Drop (down a rank), 3 Volley, 4 Break
++(the leader goes rogue). Each profile has a way it can be beaten, and says so before the wave.
++
++`game.json`'s `"invaders"` holds what all the game's waves share: `platform`, `rules`, `mods`
++(pickups of its own), `profiles` (pilots of its own: `aim` `sweep`/`near`/`value`/`low`, `dodge`
++slots it sees, `calm` per cent of heat it stops at, `rogues`, `think` ticks, `home`, `reach`),
++`signals`, `command`, `colors`, `sounds`.
++
++A tap moves the platform half a slot; a key held slides it (at once where the terminal says when
++a key is let go, else after the time a terminal waits before it repeats). On a touch screen the
++picture's left and right thirds move and its middle fires; in a draft a tap on a slot sets or
++takes, a tap on a kind's name picks it. A wave is engine/invaders.py: whole numbers, no chance,
++so a journal of keys plays a run back. `python clio.py mygame --level WAVE` starts in one.
++
+ ## Skirmishes (real-time strategy)
+ 
+ A scene can hold a skirmish: workers gather crystal and put up buildings, buildings train units,
+diff --git a/docs/DEVELOPING.md b/docs/DEVELOPING.md
+index 80f5842..6cdab0c 100644
+--- a/docs/DEVELOPING.md
++++ b/docs/DEVELOPING.md
+@@ -99,6 +99,7 @@ engine/
+   levelbot.py        a player that proves a level can be finished
+   model.py           3D models in levels      gltf.py     glTF from Blender
+   motion/            models moved by CLIo Motion: the glue, and the library's Python package carried (clio_motion/)
++  invaders.py        waves of invaders in real time, held (the platform) or sent (the formation)
+   frame.py  keys.py  the redrawn screen and single keys
+   realm.py           realms: strategy by turns (seasons, stocks, works, threats, sites, heroes) - the way in
+   realms/            its parts. The Realm is put together in model.py from core, works, effects, land, heroes,
+diff --git a/engine/data.py b/engine/data.py
+index b529760..49b5e95 100644
+--- a/engine/data.py
++++ b/engine/data.py
+@@ -90,7 +90,8 @@ class GameData:
+                     "monsters": "monsters.json", "tiles": "tiles.json", "weapons": "weapons.json",
+                     "models": "models.json", "cards": "cards.json", "stages": "stages.json",
+                     "skirmishes": "skirmishes.json", "sims": "sims.json", "realms": "realms.json",
+-                    "demo": "demo.json", "menus": "menus.json", "planets": "planets.json"}
++                    "demo": "demo.json", "menus": "menus.json", "planets": "planets.json",
++                    "invaders": "invaders.json", "waves": "waves.json"}
+ 
+         def load(key, required=False):
+             name = files.get(key, defaults[key])
+@@ -128,6 +129,8 @@ class GameData:
+         if isinstance(self.realms, dict) and any(isinstance(v, dict) and "like" in v for v in self.realms.values()):
+             from .realm import inherit
+             self.realms = inherit(self.realms)           # a realm that is "like" another has all of it, changed
++        self.invaders = load("invaders") or {}         # kinds of invaders (engine/invaders.py)
++        self.waves = load("waves") or {}               # waves of them, held or sent, in real time
+         self.demo = load("demo") or {}                 # clips that play themselves (engine/demo.py)
+         self.menus = load("menus") or {}               # the game's own menus (engine/menu.py)
+         self.planets = load("planets") or {}           # worlds to look at (engine/viewer.py)
+@@ -371,6 +374,9 @@ class GameData:
+         if self.stages or self.config.get("arcade") or any(sc.get("stage") for sc in self.scenes.values()):
+             from . import arcade
+             problems += arcade.problems(self)
++        if self.waves or self.invaders or self.config.get("invaders") or any(sc.get("wave") for sc in self.scenes.values()):
++            from . import invaders
++            problems += invaders.problems(self)
+         if self.skirmishes or self.config.get("rts") or any(sc.get("skirmish") for sc in self.scenes.values()):
+             from . import rts
+             problems += rts.problems(self)
+diff --git a/engine/editor/__init__.py b/engine/editor/__init__.py
+index 6c02c05..08a45e5 100644
+--- a/engine/editor/__init__.py
++++ b/engine/editor/__init__.py
+@@ -25,12 +25,13 @@ _DEFAULT = {"scenes": "scenes.json", "items": "items.json", "characters": "chara
+             "sprites": "sprites.json", "dungeon": "dungeon.json", "levels": "levels.json",
+             "monsters": "monsters.json", "tiles": "tiles.json", "weapons": "weapons.json", "models": "models.json",
+             "cards": "cards.json", "stages": "stages.json",
+-            "skirmishes": "skirmishes.json", "sims": "sims.json", "realms": "realms.json"}
++            "skirmishes": "skirmishes.json", "sims": "sims.json", "realms": "realms.json",
++            "invaders": "invaders.json", "waves": "waves.json"}
+ _WHERE = {"scene": "scenes", "item": "items", "character": "characters", "dialogue": "dialogues",
+           "level": "levels", "monster": "monsters", "tile": "tiles", "weapon": "weapons", "model": "models",
+           "quest": "quests", "trigger": "triggers", "mode": "game", "floor": "dungeon", "dungeon": "dungeon",
+           "initial_scene": "game", "card": "cards", "stage": "stages", "skirmish": "skirmishes", "sim": "sims",
+-          "realm": "realms"}
++          "realm": "realms", "invader": "invaders", "wave": "waves"}
+ 
+ 
+ class EditorError(Exception):
+diff --git a/engine/game.py b/engine/game.py
+index 0e5ef06..2f12187 100644
+--- a/engine/game.py
++++ b/engine/game.py
+@@ -729,6 +729,10 @@ class Game(Actions):
+             from . import arcade                         # so does an arcade stage, in real time
+             arcade.play_scene(self, sc)
+             return True
++        if sc.get("wave") and not self.over and w.scene_id == sid:
++            from . import invaders                       # and a wave of invaders, held or sent
++            invaders.play_scene(self, sc)
++            return True
+         if sc.get("skirmish") and not self.over and w.scene_id == sid:
+             from . import rts                            # and a skirmish (real-time strategy)
+             rts.play_scene(self, sc)
+@@ -1037,9 +1041,9 @@ class Game(Actions):
+         cfg = self.cfg
+         jump = self.settings.get("start_level")
+         if jump:                                         # --level ID: straight to the scene that plays it
+-            sid = next((k for k, sc in self.world.scenes.items() if jump in (sc.get("level"), sc.get("stage"), sc.get("skirmish"), sc.get("sim"), sc.get("realm"))), None)
++            sid = next((k for k, sc in self.world.scenes.items() if jump in (sc.get("level"), sc.get("stage"), sc.get("skirmish"), sc.get("sim"), sc.get("realm"), sc.get("wave"))), None)
+             if sid is None:
+-                self.say("No scene plays level, stage, skirmish, sim or realm '%s'." % jump, "error")
++                self.say("No scene plays level, stage, skirmish, sim, realm or wave '%s'." % jump, "error")
+             else:
+                 self.started = True
+                 self.world.scene_id = sid
+@@ -1269,6 +1273,10 @@ class Game(Actions):
+             from . import arcade
+             arcade.play_scene(self, self.world.scene)
+             return True
++        if self.world.scene.get("wave"):                 # and a wave
++            from . import invaders
++            invaders.play_scene(self, self.world.scene)
++            return True
+         if self.world.scene.get("skirmish"):             # and so does a skirmish
+             from . import rts
+             rts.play_scene(self, self.world.scene)
+diff --git a/engine/schema.py b/engine/schema.py
+index a0ec8fd..7944f0a 100644
+--- a/engine/schema.py
++++ b/engine/schema.py
+@@ -202,6 +202,10 @@ KINDS = [
+         R("on_stage_clear", "effects", "When its stage is cleared"),
+         R("on_stage_fail", "effects", "When its stage is failed (none: the game is lost)"),
+         R("on_stage_quit", "effects", "When its stage is left (none: the game ends)"),
++        R("wave", "ref", "A wave of invaders played here (held or sent, in real time)", of="waves"),
++        R("on_wave_won", "effects", "When its wave is won"),
++        R("on_wave_lost", "effects", "When its wave is lost (none: the game is lost)"),
++        R("on_wave_quit", "effects", "When its wave is left (none: the game ends)"),
+         R("skirmish", "ref", "A skirmish played here (real-time strategy)", of="skirmishes"),
+         R("on_skirmish_win", "effects", "When its skirmish is won"),
+         R("on_skirmish_lose", "effects", "When its skirmish is lost (none: the game is lost)"),
+@@ -363,6 +367,49 @@ KINDS = [
+         R("crystal", "number", "Crystal in each crystal tile"),
+         R("on_win", "effects", "When it is won"), R("on_lose", "effects", "When it is lost"),
+         R("death_text", "ref", "Text when it is lost (and nothing else is said)", of="texts")]},
++    {"key": "invaders", "file": "invaders", "label": "Invaders", "one": "invader", "shape": "map", "title": "name",
++     "fields": [
++        F("name"), F("char", label="Its letter in a formation (one character)"),
++        F("sprite", "sprite", "Sprite (its frames are its steps, its lod the smaller drawings)"),
++        F("color", label="Colour where it has no sprite (#rrggbb)"), F("about", "long", "What a draft says of it"),
++        F("hp", "number", "Hits it takes"), F("cost", "number", "Cost in a draft"),
++        F("score", "number", "Score for shooting it"),
++        F("fire", "number", "Seconds between its shots (0: it never fires)"),
++        F("shot", "number", "Its shots fly (slots a second)"), F("damage", "number", "Lives a shot of its takes"),
++        F("skills", "rows", "Skills", one="skill", fields=[
++            F("skill", "choice", "Skill", options=["armor", "bomb", "dive", "jam", "split", "mark"]),
++            F("power", "number", "Power (armor: seconds it stays open; bomb: slots wide; jam: heat a second; mark: 0 to 1)"),
++            F("every", "number", "Every (dive: seconds)"), F("into", "ref", "Into (split)", of="invaders"),
++            F("count", "number", "Count (split)")]),
++        R("drops", "choice", "Shot down, it drops (a wave to hold)",
++          options=["rapid", "burst", "pierce", "blast", "twin", "spread", "coolant", "life"])]},
++    {"key": "waves", "file": "waves", "label": "Waves", "one": "wave", "shape": "map", "title": "name",
++     "fields": [
++        F("name"), F("title", label="Title shown"), F("intro", "lines", "Shown before it starts, a line each"),
++        F("music", "ref", of="music"),
++        F("side", "choice", "The player", options=["hold", "send"]),
++        F("formation", "lines", "The formation, a rank a line (an invader's letter; . an empty slot)"),
++        F("land", "number", "Invaders down that end it"),
++        F("field", "range", "The field: slots across, slots down (11, 10)"),
++        F("platform", "group", "The platform", fields=[
++            F("kind", "choice", "Moves as", options=["ship", "rail"]), F("sprite", "sprite", "Sprite"),
++            F("lives", "number"), F("speed", "number", "Speed (slots a second)"),
++            F("every", "number", "Seconds between shots"), F("shot", "number", "Its shots fly (slots a second)"),
++            F("heat", "number", "A shot heats the gun by"), F("cool", "number", "It cools by, a second"),
++            F("limit", "number", "It locks at"), F("resume", "number", "And fires again at"),
++            R("color", "text", "Colour (#rrggbb)")]),
++        R("budget", "number", "Send: points to spend on the formation"),
++        R("roster", "refs", "Send: the kinds on offer", of="invaders"),
++        R("grid", "range", "Send: the draft's columns, rows (8, 5)"),
++        R("profile", "choice", "Who flies the platform when the player does not (the game's own: as JSON)",
++          options=["sweeper", "sniper", "camper", "ace"]),
++        R("rules", "group", "How the formation moves", fields=[
++            F("beat", "range", "Seconds a beat: with every rank, with one invader (0.8, 0.12)"),
++            F("step", "number", "Slots across a beat"), F("drop", "number", "Slots down at an edge"),
++            F("rogue", "number", "A rogue comes down (slots a second)"),
++            F("shots", "number", "Invaders' shots in the air at most")]),
++        R("on_won", "effects", "When it is won"), R("on_lost", "effects", "When it is lost"),
++        R("death_text", "ref", "Text when it is lost (and nothing else is said)", of="texts")]},
+     {"key": "sims", "file": "sims", "label": "Simulators", "one": "sim", "shape": "map", "title": "name", "editor": "sim",
+      "fields": [
+         F("name"), F("title", label="Title shown"), F("intro", "long", "Shown before it starts"),

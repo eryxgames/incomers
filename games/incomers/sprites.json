@@ -1,0 +1,446 @@
+{
+ "inv_grunt": {
+  "pixels": [
+   "....www....",
+   "..wwwwwww..",
+   ".wweewweew.",
+   ".wwwwwwwww.",
+   "..ww.w.ww..",
+   "..w..w..w..",
+   ".ww.....ww.",
+   "..........."
+  ],
+  "frames": [
+   [
+    "....www....",
+    "..wwwwwww..",
+    ".wweewweew.",
+    ".wwwwwwwww.",
+    "..ww.w.ww..",
+    "...w.w.w...",
+    "..ww...ww..",
+    "..........."
+   ]
+  ],
+  "palette": {
+   "w": "#e8e8e0",
+   "e": "#40c8ff"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     ".wwww.",
+     "wewwew",
+     "wwwwww",
+     "w.ww.w"
+    ],
+    "frames": [
+     [
+      ".wwww.",
+      "wewwew",
+      "wwwwww",
+      ".w..w."
+     ]
+    ]
+   },
+   {
+    "pixels": [
+     "www",
+     "w.w"
+    ],
+    "frames": [
+     [
+      "www",
+      ".w."
+     ]
+    ]
+   }
+  ]
+ },
+ "inv_shield": {
+  "pixels": [
+   "..wwwwwww..",
+   ".wwwwwwwww.",
+   "ww.ww.ww.ww",
+   "wwwwwwwwwww",
+   "eeeeeeeeeee",
+   "eeeeeeeeeee",
+   ".e.......e.",
+   "..........."
+  ],
+  "frames": [
+   [
+    "..wwwwwww..",
+    ".wwwwwwwww.",
+    "ww.ww.ww.ww",
+    "wwwwwwwwwww",
+    "eeeeeeeeeee",
+    "eeeeeeeeeee",
+    "..e.....e..",
+    "..........."
+   ]
+  ],
+  "palette": {
+   "w": "#9fb4c8",
+   "e": "#e8f4ff"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     ".wwww.",
+     "wwwwww",
+     "eeeeee",
+     "e....e"
+    ],
+    "frames": [
+     [
+      ".wwww.",
+      "wwwwww",
+      "eeeeee",
+      ".e..e."
+     ]
+    ]
+   },
+   {
+    "pixels": [
+     "www",
+     "eee"
+    ]
+   }
+  ]
+ },
+ "inv_bomber": {
+  "pixels": [
+   "...wwwww...",
+   ".wwwwwwwww.",
+   "ww.wwwww.ww",
+   "wwwwwwwwwww",
+   ".wwwwwwwww.",
+   "...w.e.w...",
+   "....eee....",
+   ".....e....."
+  ],
+  "frames": [
+   [
+    "...wwwww...",
+    ".wwwwwwwww.",
+    "ww.wwwww.ww",
+    "wwwwwwwwwww",
+    ".wwwwwwwww.",
+    "..w..e..w..",
+    "....eee....",
+    "....eee...."
+   ]
+  ],
+  "palette": {
+   "w": "#e0a040",
+   "e": "#ffe070"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     ".wwww.",
+     "wwwwww",
+     ".wwww.",
+     "..ee.."
+    ],
+    "frames": [
+     [
+      ".wwww.",
+      "wwwwww",
+      ".wwww.",
+      ".e..e."
+     ]
+    ]
+   },
+   {
+    "pixels": [
+     "www",
+     ".e."
+    ]
+   }
+  ]
+ },
+ "inv_diver": {
+  "pixels": [
+   "w.........w",
+   "ww.......ww",
+   "www.www.www",
+   ".wwwwwwwww.",
+   "..wweeeww..",
+   "...wwwww...",
+   "....www....",
+   ".....w....."
+  ],
+  "frames": [
+   [
+    "...........",
+    "w.........w",
+    "www.www.www",
+    ".wwwwwwwww.",
+    "..wweeeww..",
+    "...wwwww...",
+    "....www....",
+    ".....w....."
+   ]
+  ],
+  "palette": {
+   "w": "#ff6a5a",
+   "e": "#ffe0d0"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     "w....w",
+     "wwwwww",
+     ".weew.",
+     "..ww.."
+    ],
+    "frames": [
+     [
+      "......",
+      "wwwwww",
+      ".weew.",
+      "..ww.."
+     ]
+    ]
+   },
+   {
+    "pixels": [
+     "w.w",
+     ".w."
+    ]
+   }
+  ]
+ },
+ "inv_jammer": {
+  "pixels": [
+   "e....e....e",
+   ".e...e...e.",
+   "..e..e..e..",
+   "...wwwww...",
+   "..wwwwwww..",
+   ".ww.www.ww.",
+   "..wwwwwww..",
+   ".w.w...w.w."
+  ],
+  "frames": [
+   [
+    ".....e.....",
+    ".e...e...e.",
+    "..e..e..e..",
+    "...wwwww...",
+    "..wwwwwww..",
+    ".ww.www.ww.",
+    "..wwwwwww..",
+    "..w.w.w.w.."
+   ]
+  ],
+  "palette": {
+   "w": "#b07cff",
+   "e": "#f0d8ff"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     "e.ee.e",
+     ".wwww.",
+     "w.ww.w",
+     ".w..w."
+    ],
+    "frames": [
+     [
+      "..ee..",
+      ".wwww.",
+      "w.ww.w",
+      "w....w"
+     ]
+    ]
+   },
+   {
+    "pixels": [
+     "e.e",
+     "www"
+    ]
+   }
+  ]
+ },
+ "inv_carrier": {
+  "pixels": [
+   ".wwwwwwwww.",
+   "wwwwwwwwwww",
+   "w.ee.w.ee.w",
+   "w.ee.w.ee.w",
+   "wwwwwwwwwww",
+   "wwwwwwwwwww",
+   ".w..w.w..w.",
+   "..........."
+  ],
+  "frames": [
+   [
+    ".wwwwwwwww.",
+    "wwwwwwwwwww",
+    "w.ee.w.ee.w",
+    "w.ee.w.ee.w",
+    "wwwwwwwwwww",
+    "wwwwwwwwwww",
+    "..w.w.w.w..",
+    "..........."
+   ]
+  ],
+  "palette": {
+   "w": "#8fd14f",
+   "e": "#e8ffd0"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     "wwwwww",
+     "we..ew",
+     "wwwwww",
+     "w.ww.w"
+    ],
+    "frames": [
+     [
+      "wwwwww",
+      "we..ew",
+      "wwwwww",
+      ".w..w."
+     ]
+    ]
+   },
+   {
+    "pixels": [
+     "www",
+     "www"
+    ]
+   }
+  ]
+ },
+ "inv_marker": {
+  "pixels": [
+   ".....e.....",
+   "....eee....",
+   "..wwwwwww..",
+   ".ww.eee.ww.",
+   ".ww.eee.ww.",
+   "..wwwwwww..",
+   ".w...w...w.",
+   "w....w....w"
+  ],
+  "frames": [
+   [
+    "...........",
+    "....eee....",
+    "..wwwwwww..",
+    ".ww.eee.ww.",
+    ".ww.eee.ww.",
+    "..wwwwwww..",
+    "..w..w..w..",
+    "..w..w..w.."
+   ]
+  ],
+  "palette": {
+   "w": "#d8d8c8",
+   "e": "#ffd84a"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     "..ee..",
+     ".wwww.",
+     "wweeww",
+     ".w..w."
+    ],
+    "frames": [
+     [
+      "......",
+      ".wwww.",
+      "wweeww",
+      "w....w"
+     ]
+    ]
+   },
+   {
+    "pixels": [
+     ".e.",
+     "www"
+    ]
+   }
+  ]
+ },
+ "platform_ship": {
+  "pixels": [
+   ".....e.....",
+   ".....e.....",
+   "....www....",
+   "...wwwww...",
+   ".wwwwwwwww.",
+   "wwwwwwwwwww",
+   "wwwwwwwwwww",
+   "ww..www..ww"
+  ],
+  "palette": {
+   "w": "#40c8ff",
+   "e": "#e8f8ff"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     "..ee..",
+     ".wwww.",
+     "wwwwww",
+     "ww..ww"
+    ]
+   },
+   {
+    "pixels": [
+     ".e.",
+     "www"
+    ]
+   }
+  ]
+ },
+ "platform_rail": {
+  "pixels": [
+   "...........",
+   "....eee....",
+   "....eee....",
+   "..wwwwwww..",
+   ".wwwwwwwww.",
+   "wwwwwwwwwww",
+   ".o.o.o.o.o.",
+   "ooooooooooo"
+  ],
+  "palette": {
+   "w": "#c8a050",
+   "e": "#fff0c0",
+   "o": "#6a5a3a"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     "..ee..",
+     ".wwww.",
+     "wwwwww",
+     "oooooo"
+    ]
+   },
+   {
+    "pixels": [
+     ".e.",
+     "www"
+    ]
+   }
+  ]
+ }
+}
