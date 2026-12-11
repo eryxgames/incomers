@@ -155,8 +155,16 @@ class DataTests(unittest.TestCase):
     def test_every_wave_has_its_scene_and_its_line_in_the_menu(self):
         played = {sc.get("wave") for sc in self.data.scenes.values()}
         self.assertEqual(played - {None}, set(self.data.waves))
-        offered = {e["goto"] for item in self.data.menus["modules"]["items"] for e in item.get("effects", [])}
-        self.assertEqual(offered, set(self.data.waves))
+        def gotos(items):
+            for item in items:
+                for e in item.get("effects", []):
+                    if "goto" in e:
+                        yield e["goto"]
+                for g in gotos(item.get("items", [])):
+                    yield g
+        offered = set(gotos(self.data.menus["front"]["items"]))
+        self.assertEqual(offered, set(self.data.waves))  # the simulator's modules, and the story's sets
+        self.assertEqual(self.data.scenes["console"]["wave_menu"]["menu"], "front")
 
     def test_every_kind_has_a_picture_in_three_sizes_and_a_word_for_the_draft(self):
         letters = set()
@@ -172,6 +180,21 @@ class DataTests(unittest.TestCase):
     def test_every_skill_of_the_engine_is_used_by_somebody(self):
         used = {s["skill"] for k in self.data.invaders.values() for s in k.get("skills", [])}
         self.assertEqual(used, set(invaders.SKILLS))
+
+    def test_the_story_is_the_same_modules_seen_another_way(self):
+        st = make(self.data, "st1")
+        base = make(self.data, "p1")
+        self.assertTrue(st.flip)                         # your own side, at the foot of the screen
+        self.assertFalse(base.flip)
+        self.assertEqual((st.side, st.budget, st.roster, st.profile["name"]), ("send", base.budget, base.roster, "Sweeper"))
+        self.assertIn("Recruit set 1", st.spec["intro"][0])
+        st.paused = None
+        st.launch()
+        filed = st.stats()["draft"]
+        back = make(self.data, "st3", formation=filed)   # and comes back at you, the right way up
+        self.assertEqual((back.side, back.flip, len(back.units)), ("hold", False, len(st.units)))
+        self.assertEqual(self.data.waves["st3"]["formation_of"], "st2")
+        self.assertEqual(autoplay(make(self.data, "st3"), "ace", self.data).result, "won")   # with nothing filed: HOLD 2
 
     def test_a_default_draft_is_within_its_budget(self):
         for wid in SEND:
@@ -237,8 +260,10 @@ class ScreenTests(unittest.TestCase):
         for cols, rows, want in ((44, 30, (3, 2)), (80, 21, (6, 4)), (100, 27, (6, 4)), (160, 47, (11, 8))):
             sx, sy, _, _ = view.layout(cols, rows * 2)
             vs = view.versions("inv_grunt", "invader", (255, 255, 255))
-            got = view.fit(vs, sx - (1 if sx > 3 else 0), sy - (1 if sy > 4 else 0))
+            got = view.fit(vs, *view.room(sx, sy))
             self.assertEqual(got[:2], want, (cols, rows, sx, sy))
+        sx, sy, _, _ = view.layout(160, 84)              # in dots a window of 80 by 24 has the pixels for the big one
+        self.assertEqual(view.fit(vs, *view.room(sx, sy))[:2], (11, 8))
 
     def test_it_is_played_in_lines_from_the_console_and_back(self):
         from helpers import Session
@@ -250,7 +275,7 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(game.world.vars["waves"]["h1"]["result"], "lost")
         self.assertFalse(game.over)
         self.assertIn("Survival is optional.", s.text)
-        self.assertIn("PACIFY 3: Camper", s.text)        # the list of modules, back again
+        self.assertIn("Simulator", s.text)               # the console's list, back again (asked in lines)
 
     def test_it_plays_on_the_web_page(self):
         # engine/web.py, as play.html's worker runs it, on a page made of a script (as tests/test_web.py has one;
@@ -261,6 +286,15 @@ class ScreenTests(unittest.TestCase):
         self.assertIn("HEAT", got["plain"])
         self.assertGreater(got["plain"].count("▀"), 400)  # the picture, in half blocks
         self.assertTrue([s for s in got["sounds"] if s[0] == "play"], got["sounds"])       # its sounds, sent to the page
+
+    def test_its_menu_lies_over_a_wave_on_the_web_page(self):
+        got = on_a_page(["incomers"], ["\r"] + [""] * 12 + ["\x1b[B", "\r"] + [""] * 8)
+        plain = got["plain"]
+        self.assertIn("IN/CO", plain)
+        self.assertIn("SIMULATOR", plain)
+        self.assertIn("They're just incoming.", plain)   # the line over the wave behind
+        self.assertGreater(plain.count("▀"), 400)   # which is drawn, and goes on
+        self.assertIn("HOLD 3: ON RAILS", plain)         # Simulator, chosen: its list
 
 if __name__ == "__main__":
     unittest.main()

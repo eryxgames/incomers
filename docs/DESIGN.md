@@ -1,4 +1,4 @@
-# INCOMERS: design notes (prototype 0.1.0)
+# INCOMERS: design notes (prototype 0.2.0)
 
 ## The frame
 
@@ -54,6 +54,39 @@ Won by three down, or the platform gone. The score is what was not spent, and th
 | Sniper | Goes for the costliest it can see, steps out of the way of shots | Has no eyes for a rogue: nothing costly to shoot at, leaders broken off over it |
 | Camper | Holds the left of the field | Leaves the far side alone: turn before its reach, and come down |
 
+## Modes, and the table turned (0.2.0)
+
+- **Simulator**: the six modules, free.
+- **Story**: three recruit sets. Sets 1 and 2 are PACIFY 1 and 2 with `flip`: the field is drawn the other way up,
+  so the player's formation is at the foot of the screen and advances, as the heroes of any shooter do. The rules
+  and the keys are the same; only the picture and three words change (Advance, THROUGH, the draft's cursor). Set 3
+  is a "defence drill": HOLD, the right way up, on an amber tube, against the formation the player filed in set 2.
+  That is the first turn of the story: the thing you sent is the thing you are sent against.
+
+Where it can go: the flip itself as an event (the picture turning over in the middle of a set when the simulation
+leaks), sets whose intro lies about which side the player is on, and HOLD sets drafted by an earlier player
+choice rather than the last one.
+
+## The picture
+
+One painter, three ways to put it on the screen, and two things done to it on the way.
+
+| | |
+| --- | --- |
+| `pixel` | Half blocks: two pixels a cell, each its own colour. The default. |
+| `dots` | Braille: eight pixels a cell, one colour a cell. Twice as fine each way, so a window of 80 by 24 shows the 11×8 drawings. |
+| `letters` | A character a slot. Also what a terminal with no colour or no Unicode gets. |
+| `tint`, `scan` | All of it in shades of one colour; every other line darker. Together: a tube. |
+| `flip` | The other way up. |
+
+A wave says its own (`view`), the player's choice lies over it (Options, or V in a wave), and a game can set
+either as an effect: a jammed feed in letters, a locked gun in red.
+
+## The console
+
+A scene with `wave_menu`: CLIo's menu system (here the `terminal` look) drawn over waves that play themselves
+with a pilot at the platform. Nothing of the text adventure shows unless the terminal can only take typed lines.
+
 ## How it was balanced
 
 By simulation, not by feel yet. `tests/test_incomers.py` keeps these true:
@@ -71,5 +104,6 @@ with aimed fire, one in seven for P2 and one in four for P3. Hands on keys will 
 - Bunkers, and a two-part platform (gun and shield).
 - A turret platform that aims by angle.
 - Progress between modules (unlocks, grades, a table of records), and the simulation leaking in late PACIFY.
-- A demo that plays itself on the title screen.
+- More of the story than its three sets.
+- An LED view, and views switched by what happens in a wave.
 - Tuning by people.

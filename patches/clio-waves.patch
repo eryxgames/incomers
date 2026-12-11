@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index ab20bf8..7fa422f 100644
+index ab20bf8..f4a2fb0 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -5,6 +5,16 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
+@@ -5,6 +5,22 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
  ## Unreleased
  
  ### Added
@@ -16,14 +16,20 @@ index ab20bf8..7fa422f 100644
 +  data: a sprite with its steps and smaller drawings, hits, cost, fire, and skills (`armor`,
 +  `bomb`, `dive`, `jam`, `split`, `mark`); one with nobody beside it goes rogue. Both files have
 +  forms in the editor. Whole numbers and no chance, as arcade stages: a journal plays back.
++  A wave's `view` draws it in half blocks, braille dots or letters, tinted and with scan lines
++  as a tube, or the other way up (`flip`); the player's choice lies over it. A wave can be `as`
++  another, or take the `formation_of` a draft the player sent. A scene with `wave_menu` is a
++  menu of the game's over waves that play themselves.
++- `menu.over(..., live=True)`: a menu over a backdrop that moves by itself (it is asked for
++  again twenty times a second while the menu waits).
  - **Songs**: a realm's `"songs"` are lines of `if` and `say`; when the realm ends, each hero it
    had - the living, then the fallen - is given the first line that holds of him, and they are
    said under the last words (`songs_name`, `fallen_word`; `songs` at the prompt says them as
 diff --git a/docs/AUTHORING.md b/docs/AUTHORING.md
-index b0d98e1..9fbb4bc 100644
+index b0d98e1..017b0c0 100644
 --- a/docs/AUTHORING.md
 +++ b/docs/AUTHORING.md
-@@ -3012,6 +3012,76 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
+@@ -3012,6 +3012,97 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
  
  `--level ID` starts a game at the scene that plays stage ID, as for levels.
  
@@ -86,7 +92,28 @@ index b0d98e1..9fbb4bc 100644
 +comes back a point every few beats: 1 Shift (turn round), 2 Drop (down a rank), 3 Volley, 4 Break
 +(the leader goes rogue). Each profile has a way it can be beaten, and says so before the wave.
 +
-+`game.json`'s `"invaders"` holds what all the game's waves share: `platform`, `rules`, `mods`
++**How a wave is drawn** is its `view`: `{"style": "dots", "tint": "amber", "scan": true, "flip":
++true}`. `style` is `pixel` (half blocks, two pixels a cell), `dots` (braille: eight a cell and one
++colour, so twice as fine each way; where there is no braille, pixels) or `letters` (a character a
++slot). `tint` puts all of it in shades of one colour (`green`, `amber`, `white`, `cyan`, `red`,
++`violet`, `#rrggbb`) and `scan` darkens every other line, as a tube does. `flip` turns the field
++the other way up: the formation at the foot of the screen going up it, seen from behind (the
++draft's cursor and the word for coming down a rank follow). The player's own choice lies over the
++wave's, in the world's variables `wave_style`, `wave_tint`, `wave_scan`, `wave_flip` (`on`, `off`;
++only where the player sends) - a `cycle` in one of the game's menus sets them, and V in a wave
++goes round the styles.
++
++A wave that is `"as": "other"` has that wave's keys under its own (the same wave with another
++name, intro or view). `"formation_of": "other"` gives a wave the draft the player sent in
++that wave, if one was sent; its own `formation` otherwise.
++
++**A menu over waves.** A scene with `"wave_menu": {"menu": "front", "waves": ["h2", "h1"], "pilot":
++"ace"}` shows that menu of `menus.json` over those waves playing themselves, in turn, for as long
++as the game is in the scene: what is chosen runs its effects and the menu is back when they are
++done; an item whose `id` is `quit` leaves the game; Esc at its top does nothing. Values changed in
++it show behind it at once. Where only typed lines can be read it is asked in lines.
++
++`game.json`'s `"invaders"` holds what all the game's waves share: `view`, `platform`, `rules`, `mods`
 +(pickups of its own), `profiles` (pilots of its own: `aim` `sweep`/`near`/`value`/`low`, `dodge`
 +slots it sees, `calm` per cent of heat it stops at, `rogues`, `think` ticks, `home`, `reach`),
 +`signals`, `command`, `colors`, `sounds`.
@@ -166,10 +193,10 @@ index 6c02c05..08a45e5 100644
  
  class EditorError(Exception):
 diff --git a/engine/game.py b/engine/game.py
-index 0e5ef06..2f12187 100644
+index 0e5ef06..2cac053 100644
 --- a/engine/game.py
 +++ b/engine/game.py
-@@ -729,6 +729,10 @@ class Game(Actions):
+@@ -729,6 +729,14 @@ class Game(Actions):
              from . import arcade                         # so does an arcade stage, in real time
              arcade.play_scene(self, sc)
              return True
@@ -177,10 +204,14 @@ index 0e5ef06..2f12187 100644
 +            from . import invaders                       # and a wave of invaders, held or sent
 +            invaders.play_scene(self, sc)
 +            return True
++        if sc.get("wave_menu") and not self.over and w.scene_id == sid:
++            from . import invaders                       # and a menu over waves that play themselves
++            invaders.play_menu(self, sc)
++            return True
          if sc.get("skirmish") and not self.over and w.scene_id == sid:
              from . import rts                            # and a skirmish (real-time strategy)
              rts.play_scene(self, sc)
-@@ -1037,9 +1041,9 @@ class Game(Actions):
+@@ -1037,9 +1045,9 @@ class Game(Actions):
          cfg = self.cfg
          jump = self.settings.get("start_level")
          if jump:                                         # --level ID: straight to the scene that plays it
@@ -192,7 +223,7 @@ index 0e5ef06..2f12187 100644
              else:
                  self.started = True
                  self.world.scene_id = sid
-@@ -1269,6 +1273,10 @@ class Game(Actions):
+@@ -1269,6 +1277,14 @@ class Game(Actions):
              from . import arcade
              arcade.play_scene(self, self.world.scene)
              return True
@@ -200,14 +231,50 @@ index 0e5ef06..2f12187 100644
 +            from . import invaders
 +            invaders.play_scene(self, self.world.scene)
 +            return True
++        if self.world.scene.get("wave_menu"):            # and a menu over waves
++            from . import invaders
++            invaders.play_menu(self, self.world.scene)
++            return True
          if self.world.scene.get("skirmish"):             # and so does a skirmish
              from . import rts
              rts.play_scene(self, self.world.scene)
+diff --git a/engine/menu.py b/engine/menu.py
+index 4becbe9..0c040fc 100644
+--- a/engine/menu.py
++++ b/engine/menu.py
+@@ -1830,13 +1830,14 @@ def dimmed(rows, cols, count, by=0.32):
+     return out
+ 
+ 
+-def over(screen, menu, backdrop=None, ui=None, mouse=True, after="", dim=0.32, low=False, roomy=True):
++def over(screen, menu, backdrop=None, ui=None, mouse=True, after="", dim=0.32, low=False, roomy=True, live=False):
+     """The menu in a box over a frame: ``backdrop``, the rows the kind last drew (or a function that
+     gives them), goes dark behind it. ``after``: what to write when it is done (a kind's own mouse
+     mode back). On a screen that reads typed lines only, the items are numbered. ``dim``: how dark the
+     backdrop goes (None: it stays as it is - a picture the menu is about); ``low``: the menu at the foot
+     of the screen, not its middle; ``roomy``: a line between its items (not where there is a picture to
+-    leave room for)."""
++    leave room for); ``live``: the backdrop moves by itself (a function): it is asked for again and
++    again, twenty times a second, while the menu waits."""
+     term = ui.term if ui is not None else screen.term
+     typed = screen.keys is None
+     state = {"board": None, "x": 0, "y": 0}
+@@ -1902,8 +1903,8 @@ def over(screen, menu, backdrop=None, ui=None, mouse=True, after="", dim=0.32, l
+             if dirty or screen.resized():
+                 draw()
+             moving = state["board"].moving               # a needle on its way: drawn again as it goes
+-            k = screen.keys.get(0.04 if moving else 0.1)
+-            dirty = k is not None or moving
++            k = screen.keys.get(0.04 if moving else 0.05 if live else 0.1)
++            dirty = k is not None or moving or live
+             if k is None:
+                 continue
+             if k == "ctrl-d":
 diff --git a/engine/schema.py b/engine/schema.py
-index a0ec8fd..7944f0a 100644
+index a0ec8fd..df21445 100644
 --- a/engine/schema.py
 +++ b/engine/schema.py
-@@ -202,6 +202,10 @@ KINDS = [
+@@ -202,6 +202,14 @@ KINDS = [
          R("on_stage_clear", "effects", "When its stage is cleared"),
          R("on_stage_fail", "effects", "When its stage is failed (none: the game is lost)"),
          R("on_stage_quit", "effects", "When its stage is left (none: the game ends)"),
@@ -215,10 +282,14 @@ index a0ec8fd..7944f0a 100644
 +        R("on_wave_won", "effects", "When its wave is won"),
 +        R("on_wave_lost", "effects", "When its wave is lost (none: the game is lost)"),
 +        R("on_wave_quit", "effects", "When its wave is left (none: the game ends)"),
++        R("wave_menu", "group", "A menu shown here over waves that play themselves", fields=[
++            F("menu", "text", "The menu (its name in menus.json)"), F("waves", "refs", "The waves behind it, in turn", of="waves"),
++            F("pilot", "choice", "Who flies their platforms", options=["ace", "sweeper", "sniper", "camper"]),
++            R("dim", "number", "How dark the picture goes behind it (0 to 1; 0.5)")]),
          R("skirmish", "ref", "A skirmish played here (real-time strategy)", of="skirmishes"),
          R("on_skirmish_win", "effects", "When its skirmish is won"),
          R("on_skirmish_lose", "effects", "When its skirmish is lost (none: the game is lost)"),
-@@ -363,6 +367,49 @@ KINDS = [
+@@ -363,6 +371,56 @@ KINDS = [
          R("crystal", "number", "Crystal in each crystal tile"),
          R("on_win", "effects", "When it is won"), R("on_lose", "effects", "When it is lost"),
          R("death_text", "ref", "Text when it is lost (and nothing else is said)", of="texts")]},
@@ -243,6 +314,13 @@ index a0ec8fd..7944f0a 100644
 +        F("name"), F("title", label="Title shown"), F("intro", "lines", "Shown before it starts, a line each"),
 +        F("music", "ref", of="music"),
 +        F("side", "choice", "The player", options=["hold", "send"]),
++        R("as", "ref", "As another wave (what is not said here is that one's)", of="waves"),
++        R("formation_of", "ref", "The formation: the draft the player sent in this wave, if there is one", of="waves"),
++        R("view", "group", "How it is drawn (the player's own choice lies over it)", fields=[
++            F("style", "choice", "Style", options=["pixel", "dots", "letters"]),
++            F("tint", "text", "All in shades of (green, amber, white, cyan, red, violet, #rrggbb)"),
++            F("scan", "bool", "Every other line darker"),
++            F("flip", "bool", "The other way up: the formation at the foot, going up")]),
 +        F("formation", "lines", "The formation, a rank a line (an invader's letter; . an empty slot)"),
 +        F("land", "number", "Invaders down that end it"),
 +        F("field", "range", "The field: slots across, slots down (11, 10)"),

@@ -1,75 +1,260 @@
 {
- "modules": {
-  "title": "IN/CO  Instruction & Neuro-Conditioning Office",
+ "front": {
+  "title": "IN/CO",
   "status": "READY",
+  "look": "terminal",
   "items": [
    {
-    "kind": "head",
-    "label": "HOLD: you are the platform"
-   },
-   {
-    "id": "h1",
-    "label": "HOLD 1: Remain in formation",
-    "hint": "Three ranks of grunts. Learn the beat and the heat.",
+    "id": "story",
+    "label": "Story",
+    "state": "set 1",
+    "tone": "warn",
+    "when": "!st1_won",
+    "hint": "A recruit set of three. It starts with you leading the column.",
     "effects": [
      {
-      "goto": "h1"
+      "goto": "st1"
      }
     ]
    },
    {
-    "id": "h2",
-    "label": "HOLD 2: Cover",
-    "hint": "Shields, divers, markers; pickups for the gun.",
+    "id": "story2",
+    "label": "Story",
+    "state": "set 2",
+    "tone": "warn",
+    "when": {
+     "all": [
+      "st1_won",
+      "!st2_won"
+     ]
+    },
+    "hint": "Set 2: the marksman.",
     "effects": [
      {
-      "goto": "h2"
+      "goto": "st2"
      }
     ]
    },
    {
-    "id": "h3",
-    "label": "HOLD 3: On rails",
-    "hint": "A rail platform under bombers and jammers.",
+    "id": "story3",
+    "label": "Story",
+    "state": "set 3",
+    "tone": "warn",
+    "when": {
+     "all": [
+      "st2_won",
+      "!st3_won"
+     ]
+    },
+    "hint": "Set 3: a defence drill.",
     "effects": [
      {
-      "goto": "h3"
+      "goto": "st3"
      }
     ]
    },
    {
-    "kind": "head",
-    "label": "PACIFY: you send the incomers"
-   },
-   {
-    "id": "p1",
-    "label": "PACIFY 1: Sweeper",
-    "hint": "16 points against a platform that never looks up.",
+    "id": "story_again",
+    "label": "Story",
+    "state": "passed",
+    "tone": "good",
+    "when": "st3_won",
+    "confirm": "Take the recruit set again?",
+    "hint": "All three sets passed. Take them again.",
     "effects": [
      {
-      "goto": "p1"
+      "clear": "st1_won"
+     },
+     {
+      "clear": "st2_won"
+     },
+     {
+      "clear": "st3_won"
+     },
+     {
+      "goto": "st1"
      }
     ]
    },
    {
-    "id": "p2",
-    "label": "PACIFY 2: Sniper",
-    "hint": "18 points against one that shoots what cost you most.",
-    "effects": [
+    "id": "simulator",
+    "label": "Simulator",
+    "title": "Simulator",
+    "look": "terminal",
+    "hint": "Any module, in any order.",
+    "items": [
      {
-      "goto": "p2"
+      "kind": "head",
+      "label": "HOLD: you are the platform"
+     },
+     {
+      "id": "h1",
+      "label": "HOLD 1: Remain in formation",
+      "hint": "Three ranks of grunts. Learn the beat and the heat.",
+      "effects": [
+       {
+        "goto": "h1"
+       }
+      ]
+     },
+     {
+      "id": "h2",
+      "label": "HOLD 2: Cover",
+      "hint": "Shields, divers, markers; pickups for the gun.",
+      "effects": [
+       {
+        "goto": "h2"
+       }
+      ]
+     },
+     {
+      "id": "h3",
+      "label": "HOLD 3: On rails",
+      "hint": "A rail platform under bombers and jammers.",
+      "effects": [
+       {
+        "goto": "h3"
+       }
+      ]
+     },
+     {
+      "kind": "head",
+      "label": "PACIFY: you send the incomers"
+     },
+     {
+      "id": "p1",
+      "label": "PACIFY 1: Sweeper",
+      "hint": "16 points against a platform that never looks up.",
+      "effects": [
+       {
+        "goto": "p1"
+       }
+      ]
+     },
+     {
+      "id": "p2",
+      "label": "PACIFY 2: Sniper",
+      "hint": "18 points against one that shoots what cost you most.",
+      "effects": [
+       {
+        "goto": "p2"
+       }
+      ]
+     },
+     {
+      "id": "p3",
+      "label": "PACIFY 3: Camper",
+      "hint": "22 points against one that will not leave its corner.",
+      "effects": [
+       {
+        "goto": "p3"
+       }
+      ]
      }
     ]
    },
    {
-    "id": "p3",
-    "label": "PACIFY 3: Camper",
-    "hint": "22 points against one that will not leave its corner.",
-    "effects": [
+    "id": "options",
+    "label": "Options",
+    "title": "Options",
+    "look": "bar",
+    "hint": "The picture. It changes behind this list as you choose.",
+    "items": [
      {
-      "goto": "p3"
+      "kind": "cycle",
+      "label": "Picture",
+      "var": "wave_style",
+      "choices": [
+       [
+        "pixel",
+        "Pixels"
+       ],
+       [
+        "dots",
+        "Dots"
+       ],
+       [
+        "letters",
+        "Letters"
+       ]
+      ],
+      "hint": "Pixels: half blocks. Dots: braille, twice as fine. Letters: a character each. V changes it in a wave."
+     },
+     {
+      "kind": "cycle",
+      "label": "Tube",
+      "var": "wave_tint",
+      "choices": [
+       [
+        "auto",
+        "As the module"
+       ],
+       [
+        "none",
+        "Colour"
+       ],
+       [
+        "green",
+        "Green"
+       ],
+       [
+        "amber",
+        "Amber"
+       ],
+       [
+        "white",
+        "White"
+       ]
+      ],
+      "hint": "All of it in shades of one colour."
+     },
+     {
+      "kind": "cycle",
+      "label": "Scanlines",
+      "var": "wave_scan",
+      "choices": [
+       [
+        "auto",
+        "As the module"
+       ],
+       [
+        "on",
+        "On"
+       ],
+       [
+        "off",
+        "Off"
+       ]
+      ],
+      "hint": "Every other line darker (pixels)."
+     },
+     {
+      "kind": "cycle",
+      "label": "PACIFY seen",
+      "var": "wave_flip",
+      "choices": [
+       [
+        "auto",
+        "As the module"
+       ],
+       [
+        "off",
+        "From above"
+       ],
+       [
+        "on",
+        "From behind"
+       ]
+      ],
+      "hint": "From behind: your formation at the foot of the screen, going up."
      }
     ]
+   },
+   {
+    "id": "quit",
+    "label": "Wake up",
+    "hint": "Leave the simulation.",
+    "confirm": "Leave the simulation?"
    }
   ]
  }

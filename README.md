@@ -14,15 +14,24 @@ An invaders game for the terminal, played from both sides, on the [CLIo](https:/
 A conditioning simulation by IN/CO, the Instruction & Neuro-Conditioning Office. Please remain in formation.
 Survival is optional. Not an invasion. Enjoy the simulation.
 
-This is a prototype (0.1.0): six waves, seven kinds of incomer, two platforms, three pilots.
+This is a prototype (0.2.0): six modules, a story of three sets, seven kinds of incomer, two platforms, three
+pilots.
+
+- **Story**: a recruit set. It starts in PACIFY, seen from behind: your column is at the foot of the screen and
+  goes up it. The formation you send in the second set is the one you must hold in the third.
+- **Simulator**: any module, in any order.
+
+The console's menus lie over a wave that plays itself, and what you change under *Options* shows behind them at
+once: the picture in half blocks, braille dots or letters, in colour or on a green, amber or white tube, with scan
+lines, and PACIFY from above or from behind.
 
 ## Play
 
 Needs Python 3.8 or newer, and nothing else.
 
 ```
-python incomers.py                 # the console: choose a module
-python incomers.py --level h1      # straight into a wave: h1 h2 h3 (hold), p1 p2 p3 (pacify)
+python incomers.py                 # the console: Story, Simulator, Options
+python incomers.py --level h1      # straight into a wave: h1 h2 h3 (hold), p1 p2 p3 (pacify), st1 st2 st3 (story)
 ```
 
 In the repository the first run fetches CLIo (a pinned commit) into `build/clio` and adds the wave engine to it.
@@ -33,7 +42,8 @@ A release zip has the engine in it already.
 | HOLD | Left / Right: a tap is half a slot, held it slides. Space fires (held: keeps firing). |
 | PACIFY, the draft | Arrows move the cursor. Space sets down, Z takes back. 1-7 or Tab picks the kind. R fills the row, C clears. Enter launches. |
 | PACIFY, the descent | Left / Right choose the leader, Space makes it fire. 1 Shift, 2 Drop, 3 Volley, 4 Break. |
-| Both | Esc: the menu (options, keys, leave). |
+| Both | Esc: the menu (options, keys, leave). V: the picture another way (pixels, dots, letters). |
+| Menus | Arrows and Enter; a digit goes to an item; Left / Right change a value; Esc goes back. |
 
 On a phone (Termux, or the web page) the picture takes taps: its sides move and its middle fires; in a draft a
 tap sets or takes an invader, and a tap on a kind's name picks it.
@@ -48,9 +58,11 @@ The game is data: `games/incomers/`.
 | File | Holds |
 | --- | --- |
 | `invaders.json` | The kinds of incomer: sprite, hits, cost, fire, **skills** (`armor`, `bomb`, `dive`, `jam`, `split`, `mark`), what it drops. |
-| `waves.json` | The waves: side (`hold` / `send`), formation, field, platform, budget and roster, pilot, rules of the beat. |
+| `waves.json` | The waves: side (`hold` / `send`), formation, field, platform, budget and roster, pilot, rules of the beat, `view` (style, tint, scan lines, flip). A story set is `"as"` a module, with its own words and view. |
 | `sprites.json` | The pictures, as letters and a palette: 11×8 for a big window, 6×4 and 3×2 (`lod`) for smaller ones; `frames` are the steps. |
-| `sounds.json`, `menus.json`, `scenes.json`, `texts.json`, `game.json` | Sounds, the console's list, what follows a wave, the words. |
+| `menus.json` | The console: Story, Simulator, Options (in CLIo's `terminal` look; `"look"` there changes it: `bar`, `line`, `cards`, `ring`, `wheel`). |
+| `scenes.json` | The console scene (`wave_menu`: the menu, and the waves that play behind it), and what follows each wave. |
+| `sounds.json`, `texts.json`, `game.json` | Sounds, the words, the game's own settings. |
 
 ```
 python incomers.py --edit          # the CLIo editor, a page in your browser: forms for all of it, a pixel editor

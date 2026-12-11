@@ -436,6 +436,170 @@ class PictureTests(unittest.TestCase):
         self.assertIn("ENTER launch", invaders.help_line(st))
 
 
+class ViewTests(unittest.TestCase):
+    def test_dots_are_twice_as_fine_and_one_colour_a_cell(self):
+        st = stage(["gsbdjcm", "ggggggg"], view={"style": "dots"})
+        view = View(st)
+        pic = view.dots(80, 21)
+        self.assertEqual((len(pic), {len(r) for r in pic}), (21, {80}))
+        chars = {ch for r in pic for ch, _, _ in r}
+        self.assertTrue(all(ch == " " or 0x2800 < ord(ch) <= 0x28ff for ch in chars))
+        self.assertGreater(len(chars), 20)
+        sx, sy, _, _ = view.layout(160, 84)
+        self.assertEqual(view.fit([(11, 8, []), (6, 4, [])], *view.room(sx, sy))[:2], (11, 8))   # the big drawing fits
+        sx, sy, _, _ = view.layout(80, 42)
+        self.assertEqual(view.fit([(11, 8, []), (6, 4, [])], *view.room(sx, sy))[:2], (6, 4))
+        rows = Runner(st).rows(80, 24, 3, True)
+        self.assertTrue(any(0x2800 < ord(ch) <= 0x28ff for ch, _, _ in rows[3]))
+        st.look({"style": "letters"})
+        self.assertIn("g", "".join(ch or "" for r in Runner(st).rows(80, 24, 3, True)[1:] if isinstance(r, list) for ch, _, _ in r))
+
+    def test_a_tint_is_one_colour_and_scan_lines_are_darker(self):
+        st = stage(["gsbdjcm", "ggggggg"], view={"tint": "green"})
+        colours = {c for r in View(st).pixels(80, 21) for _, top, bot in r for c in (top, bot)}
+        self.assertTrue(all(c[1] >= c[0] and c[1] >= c[2] for c in colours))
+        self.assertGreaterEqual(len(colours), 3)                               # in shades
+        st.look({"scan": True})
+        pic = View(st).pixels(80, 21)
+        self.assertLess(sum(sum(bot) for r in pic for _, _, bot in r), sum(sum(top) for r in pic for _, top, _ in r) * 0.8)
+        self.assertEqual(invaders.view_of(None, {"view": {"style": "oil"}})["style"], "pixel")
+
+    def test_flipped_it_is_the_same_picture_the_other_way_up(self):
+        st = stage(["gsbdjcm", "ggggggg"])
+        flat = View(st).pixels(60, 20)
+        st.look({"flip": True})
+        self.assertEqual(View(st).pixels(60, 20), [[(None, bot, top) for _, top, bot in r] for r in reversed(flat)])
+        text = View(st).glyphs(60, 20, color=False, unicode=False)
+        self.assertIn("A", "".join(ch for ch, _, _ in text[0] + text[1] + text[2] + text[9]))   # the platform, at the top
+        self.assertIn("THROUGH", "".join(t for t, _ in View(st).hud()))
+
+    def test_a_flipped_draft_follows_the_eye(self):
+        st = Stage({"side": "send", "budget": 9, "grid": [4, 3], "kinds": KINDS, "view": {"flip": True}})
+        st.paused = None
+        press(st, "up")
+        self.assertEqual(st.cursor, [0, 1])              # up the screen is a rank back
+        flat = Stage({"side": "send", "budget": 9, "grid": [4, 3], "kinds": KINDS})
+        a = {k: (y0, y1) for _, y0, _, y1, k in View(flat).slot_cells(80, 20)}
+        b = {k: (y0, y1) for _, y0, _, y1, k in View(st).slot_cells(80, 20)}
+        self.assertEqual(b["slot:0:0"], (20 - a["slot:0:0"][1], 20 - a["slot:0:0"][0]))
+        press(st, "space"), press(st, "enter")
+        self.assertIn("2 Advance(2)", invaders.help_line(st))
+        self.assertEqual(st.stats()["draft"], ["....", "g..."])
+
+    def test_the_players_choice_lies_over_the_waves(self):
+        class World:
+            vars = {"wave_style": "dots", "wave_tint": "none", "wave_flip": "on", "wave_scan": "auto"}
+        self.assertEqual(invaders.player_view(World, "send"), {"style": "dots", "tint": "", "flip": True})
+        self.assertEqual(invaders.player_view(World, "hold"), {"style": "dots", "tint": ""})
+        st = stage(["gg"], view={"tint": "amber", "scan": True})
+        st.look(invaders.player_view(World, "hold"))
+        self.assertEqual((st.view["style"], st.view["tint"], st.view["scan"]), ("dots", "", True))
+
+    def test_v_goes_round_the_styles(self):
+        st = stage(["gg"])
+        r = Runner(st)
+        r.step(Controls(0, (), ("v",)))
+        self.assertEqual(st.view["style"], "dots")
+        r.step(Controls(1, (), ("v",)))
+        r.step(Controls(2, (), ("v",)))
+        self.assertEqual(st.view["style"], "pixel")
+        self.assertIn("Picture", st.note[0])
+
+
+class MenuSceneTests(unittest.TestCase):
+    def game(self):
+        from helpers import Session
+        s = Session("templates/station").start()
+        g = s.game
+        g.data.waves = {"w": {"formation": ["fff", "ggg"], "field": [7, 7], "kinds": KINDS},
+                        "x": {"as": "w", "name": "Other", "view": {"flip": True}},
+                        "y": {"as": "x", "formation": ["gg"]}}
+        g.data.menus = {"m": {"title": "Front", "items": [{"label": "Go", "effects": [{"set": "went"}]},
+                                                          {"kind": "cycle", "label": "Picture", "var": "wave_style",
+                                                           "choices": ["pixel", "dots"]},
+                                                          {"id": "quit", "label": "Leave"}]}}
+        return s, g
+
+    def test_a_wave_as_another_has_its_keys_under_its_own(self):
+        _s, g = self.game()
+        st = invaders.make(g.data, "x")
+        self.assertEqual((st.name, len(st.units), st.flip, st.W), ("Other", 6, True, 7))
+        self.assertEqual(len(invaders.make(g.data, "y").units), 2)
+        self.assertTrue(invaders.make(g.data, "y").flip)
+        self.assertEqual(len(invaders.make(g.data, "w", formation=["g", "g", "g"]).units), 3)
+        g.data.waves["z"] = {"as": "nope", "formation": ["g"], "view": {"style": "oil", "tint": "mud"},
+                             "formation_of": "nope"}
+        g.data.scenes["s"] = {"wave_menu": {"menu": "nope", "waves": ["nope"]}}
+        text = "\n".join(invaders.problems(g.data))
+        for part in ("it is as 'nope'", "view style should be", "view tint should be", "formation_of 'nope'",
+                     "wave_menu names 'nope'", "wave_menu plays 'nope'"):
+            self.assertIn(part, text)
+
+    def test_waves_play_themselves_behind_a_menu_one_after_another(self):
+        _s, g = self.game()
+        fc = FakeClock()
+        behind = invaders.Attract(g, ["w", "nope", "x"], None, "ace", clock=fc.now)
+        self.assertEqual(behind.waves, ["w", "x"])
+        first = behind.stage
+        self.assertEqual(len(behind.rows()), 22)
+        tick = first.tick
+        fc.advance(0.2)
+        behind.rows()
+        self.assertEqual(first.tick, tick + 4)           # by the clock
+        seen = set()
+        for _ in range(20 * 400):
+            behind.tick()
+            seen.add(behind.stage.id)
+        self.assertEqual(seen, {"w", "x"})               # one is over: the next comes on
+        self.assertFalse(behind.stage.over)
+        self.assertEqual(behind.stage.side, "hold")
+        g.world.vars["wave_style"] = "dots"
+        behind.rows()
+        self.assertEqual(behind.stage.view["style"], "dots")    # as the menu's options stand now
+
+    def test_a_scene_that_is_a_menu_runs_what_is_chosen_and_comes_back(self):
+        s, g = self.game()
+        scene = {"wave_menu": {"menu": "m", "waves": ["w"]}}
+        keys = ScriptedKeys(["enter", "esc", "down", "right", "down", "enter"])
+        g.term.out = io.StringIO()
+        got = invaders.play_menu(g, scene, keys=keys)
+        self.assertEqual((got.id, g.over), ("quit", "quit"))
+        self.assertTrue(g.world.flags.get("went"))
+        self.assertEqual(g.world.vars.get("wave_style"), "dots")
+        out = g.term.out.getvalue()
+        self.assertIn("Go", out)
+        self.assertEqual(out.count("\x1b[?1049h"), 2)    # the screen: once, and once more after the effects
+        self.assertIsNone(g.wave_menu_open)
+
+    def test_it_is_not_opened_twice(self):
+        _s, g = self.game()
+        g.wave_menu_open = g.world.scene_id
+        self.assertIsNone(invaders.play_menu(g, {"wave_menu": "m"}, keys=ScriptedKeys(["enter"])))
+
+    def test_a_menu_over_a_backdrop_that_moves_asks_for_it_again(self):
+        from engine import menu as menus
+        from engine.frame import Screen
+        asked = []
+
+        def backdrop():
+            asked.append(1)
+            return []
+        term = Term(out=io.StringIO(), width=60, height=20, color=3, unicode=True, animate=False, env={})
+        for live, least in ((False, 1), (True, 4)):
+            del asked[:]
+
+            class Keys(ScriptedKeys):
+                def get(self, timeout):
+                    k = ScriptedKeys.get(self, timeout)
+                    return None if k == "wait" else k
+            screen = Screen(term, Keys(["wait", "wait", "wait", "enter"]), {}, False)
+            screen.start()
+            got = menus.over(screen, menus.Menu(title="T", items=[menus.Item(label="One")]), backdrop, None, mouse=False, live=live)
+            screen.stop()
+            self.assertEqual(got.label, "One")
+            self.assertEqual(len(asked) >= 4, live, (live, len(asked)))
+
+
 def invaders_pointer():
     from engine.realtime import Pointer
     return Pointer()

@@ -2,29 +2,33 @@
  {
   "id": "console",
   "name": "IN/CO conditioning console",
-  "description": "A couch, a visor, a list of modules. {key}HOLD{/}: you are the platform. {key}PACIFY{/}: you send the incomers. {hint}(modules: the list; quit: wake up){/}",
-  "on_enter": [
-   {
-    "menu": "modules"
-   }
-  ],
+  "description": "A couch, a visor, a console. {hint}(menu: the console's list; quit: wake up){/}",
   "actions": {
-   "modules": {
-    "do": [
-     {
-      "menu": "modules"
-     }
-    ]
-   },
    "menu": {
     "do": [
      {
-      "menu": "modules"
+      "menu": "front"
+     }
+    ]
+   },
+   "modules": {
+    "do": [
+     {
+      "menu": "front"
      }
     ]
    }
   },
-  "exits": []
+  "exits": [],
+  "wave_menu": {
+   "menu": "front",
+   "waves": [
+    "h2",
+    "h3",
+    "h1"
+   ],
+   "pilot": "ace"
+  }
  },
  {
   "id": "h1",
@@ -201,6 +205,90 @@
   "on_wave_lost": [
    {
     "say": "The formation is spent. Requisition is refilled; the module resets."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ },
+ {
+  "id": "st1",
+  "name": "STORY 1: Advance",
+  "description": "The module loads.",
+  "wave": "st1",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "say": "Set 1 passed. The column is through."
+   },
+   {
+    "goto": "st2"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "Set 1 failed. Survival is optional; the set is not."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ },
+ {
+  "id": "st2",
+  "name": "STORY 2: Marksman",
+  "description": "The module loads.",
+  "wave": "st2",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "say": "Set 2 passed. Formation filed."
+   },
+   {
+    "goto": "st3"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "Set 2 failed. The set resets."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ },
+ {
+  "id": "st3",
+  "name": "STORY 3: Defence drill",
+  "description": "The module loads.",
+  "wave": "st3",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "say": "Set 3 passed. You held against your own formation. Enjoy the simulation."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "Set 3 failed. They were yours, and they are down."
    },
    {
     "goto": "console"

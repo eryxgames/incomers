@@ -30,6 +30,10 @@ The formation steps on a beat, which shortens as its ranks thin. An invader with
 leaves the formation: a rogue, quick, with one hit left, that goes for the platform. The platform's
 gun heats with every shot and locks when it is too hot; pickups change its trigger, payload and barrel.
 
+A wave may be ``"as"`` another (it has that one's keys under its own). ``view`` says how it is drawn
+(``style`` pixel / dots / letters, ``tint``, ``scan``, ``flip``); the player's own choice lies over it. A
+scene with ``"wave_menu"`` is a menu of the game's over waves that play themselves (:func:`play_menu`).
+
 As engine/arcade.py it runs at a fixed rate on whole numbers alone, with no chance and no clock: the
 same keys at the same ticks play it the same way.
 """
@@ -119,6 +123,19 @@ RULES = {"beat": [0.8, 0.12],      # seconds a beat lasts: a full formation's, t
          "rogue": 2.4,             # slots a second, a rogue coming down
          "shots": 5,               # invaders' shots in the air at most
          "pickup": 2.5}            # slots a second, a pickup falling
+
+# How a wave is drawn. ``style``: ``pixel`` (half blocks, two pixels a cell), ``dots`` (braille, eight a cell and
+# one colour: twice as fine each way) or ``letters`` (a character a slot). ``tint``: all of it in shades of one
+# colour, as on a tube (a name of TINTS or #rrggbb); ``scan``: every other line of pixels darker. ``flip``: the
+# field the other way up - the formation at the foot of the screen going up it, seen from behind.
+VIEW = {"style": "pixel", "tint": None, "scan": False, "flip": False}
+STYLES = ("pixel", "dots", "letters")
+TINTS = {"green": (70, 255, 130), "amber": (255, 176, 40), "white": (236, 236, 226), "cyan": (90, 220, 255),
+         "red": (255, 70, 60), "violet": (190, 130, 255)}
+# The player's own choice of them, kept in the world's variables (a game's menu sets them: a ``cycle`` with
+# ``"var": "wave_style"``): ``wave_style`` and ``wave_tint`` ("" or "auto": as the wave says), ``wave_flip``
+# (``on``, ``off``, or as the wave says; only where the player sends).
+VIEW_VARS = {"style": "wave_style", "tint": "wave_tint", "flip": "wave_flip", "scan": "wave_scan"}
 
 COLORS = {"sky": "#06080c", "star": "#1c2230", "ground": "#39424f", "line": "#5a1f24", "shot": "#fffff0",
           "enemy_shot": "#ff8a5c", "bomb": "#ffd84a", "blast": "#ffb060", "flash": "#ffffff", "lead": "#60e0ff", "open": "#ff9a6a",
@@ -210,6 +227,56 @@ def profile_of(data, name):
     return p
 
 
+def view_of(data=None, spec=None, own=None):
+    """How a wave is drawn: the engine's way, the game's (``invaders.view``), the wave's (``view``), ``own``."""
+    v = dict(VIEW)
+    for src in (settings_of(data).get("view") if data is not None else None, (spec or {}).get("view"), own):
+        if isinstance(src, dict):
+            v.update({k: src[k] for k in VIEW if k in src and src[k] is not None})
+    if v["style"] not in STYLES:
+        v["style"] = "pixel"
+    return v
+
+
+def player_view(world, side="hold"):
+    """What the player chose in the game's menus (the world's variables), as a view to lay over a wave's."""
+    own = {}
+    vars_ = getattr(world, "vars", None) or {}
+    style = vars_.get(VIEW_VARS["style"])
+    if style in STYLES:
+        own["style"] = style
+    tint = vars_.get(VIEW_VARS["tint"])
+    if tint in ("none", "off", "colour", "color"):
+        own["tint"] = ""
+    elif tint and tint != "auto":
+        own["tint"] = tint
+    scan = vars_.get(VIEW_VARS["scan"])
+    if scan in ("on", "off", True, False):
+        own["scan"] = scan in ("on", True)
+    flip = vars_.get(VIEW_VARS["flip"])
+    if side == "send" and flip in ("on", "off", True, False):
+        own["flip"] = flip in ("on", True)
+    return own
+
+
+def spec_of(data, sid):
+    """A wave's spec, whole: with what it takes from the wave it is ``"as"`` (and that one's, in turn)."""
+    waves = getattr(data, "waves", None) or {}
+    spec = waves.get(sid)
+    seen = {sid}
+    while isinstance(spec, dict) and spec.get("as") in waves and spec["as"] not in seen:
+        base = waves[spec["as"]]
+        seen.add(spec["as"])
+        if not isinstance(base, dict):
+            break
+        merged = dict(base)
+        merged.update({k: v for k, v in spec.items() if k != "as"})
+        if not base.get("as"):
+            merged.pop("as", None)
+        spec = merged
+    return spec
+
+
 def mods_of(data):
     out = {k: dict(v) for k, v in MODS.items()}
     for k, v in ((settings_of(data).get("mods") if data is not None else None) or {}).items():
@@ -278,8 +345,10 @@ class Stage:
     has shown it. ``exact``: the keys are read by a terminal that says when one is let go (a held key
     then moves at once; elsewhere only after the time a terminal waits before it repeats)."""
 
-    def __init__(self, spec, sid="wave", data=None, rate=RATE, exact=False):
+    def __init__(self, spec, sid="wave", data=None, rate=RATE, exact=False, view=None):
         self.id, self.spec, self.rate, self.exact = sid, spec, rate, bool(exact)
+        self.data = data
+        self.look(view)
         self.name = spec.get("title") or spec.get("name") or sid
         self.side = spec.get("side") if spec.get("side") in SIDES else "hold"
         cfg = settings_of(data)
@@ -384,6 +453,11 @@ class Stage:
         self.paused = "ready" if spec.get("intro") or spec.get("ready", True) else None
 
     # ---- set up ------------------------------------------------------------ #
+    def look(self, own=None):
+        """How it is drawn from now on: the wave's view with ``own`` over it (the player's choice)."""
+        self.view = view_of(self.data, self.spec, own)
+        self.flip = bool(self.view["flip"])
+
     def _snap(self, x):
         return clamp((x + HALF // 2) // HALF * HALF, 0, (self.W - 1) * FP)
 
@@ -498,12 +572,33 @@ class Stage:
             self._lead(c)
             move, fire = self.pilot.intent()
             self._platform(move, 0, fire, smooth=True)
+        self._world()
+
+    def _world(self):
+        """All that goes by itself in a tick: the formation, the rogues, the shots, what hits what, the end."""
         self._formation()
         self._rogues()
         self._shots()
         self._pickups()
         self._blasts()
         self._goal()
+
+    def fly(self, pilot):
+        """One tick with a pilot at the platform and no keys (a wave that plays itself, the tests)."""
+        self.events = []
+        self.tick += 1
+        if self.over:
+            return
+        if self.result:
+            self.ending -= 1
+            self._blasts()
+            if self.ending <= 0:
+                self.over = self.result
+            return
+        self.ticks += 1
+        move, fire = pilot.intent()
+        self._platform(move, 0, fire, smooth=True)
+        self._world()
 
     # ---- the platform ------------------------------------------------------ #
     def _keys(self, c):
@@ -697,7 +792,7 @@ class Stage:
             self.events.append("land")
             if self.side == "send":
                 self.score += 50 * len(down)
-            self.tell("%d DOWN. %d of %d." % (len(down), self.landed, self.land_need),
+            self.tell("%d %s. %d of %d." % (len(down), "THROUGH" if self.flip else "DOWN", self.landed, self.land_need),
                       "good" if self.side == "send" else "hurt")
             self._loosen()
             self._lead_ok()
@@ -947,7 +1042,16 @@ class Stage:
             self._end("lost" if self.side == "send" else "won", "cleared")
 
     def stats(self):
-        return {"result": self.result, "why": self.why, "side": self.side, "score": self.score, "kills": self.kills,
+        if self.side == "send" and self.draft:
+            gw, gh = self.grid
+            rows = ["".join(self.kinds[self.draft[(c, r)]]["char"] if (c, r) in self.draft else "." for c in range(gw))
+                    for r in range(gh)]
+            while rows and not rows[-1].strip("."):
+                rows.pop()
+        else:
+            rows = None
+        return {"draft": rows,
+                "result": self.result, "why": self.why, "side": self.side, "score": self.score, "kills": self.kills,
                 "landed": self.landed, "lives": self.plat.lives, "shots": self.plat.fired, "beats": self.beats,
                 "spent": self.spent() if self.side == "send" else 0, "budget": self.budget,
                 "seconds": round(self.ticks / float(self.rate), 1)}
@@ -964,7 +1068,8 @@ class Stage:
         gw, gh = self.grid
         cur = self.cursor
         cur[0] = clamp(cur[0] + int(c.hit(*RIGHT)) - int(c.hit(*LEFT)), 0, gw - 1)
-        cur[1] = clamp(cur[1] + int(c.hit(*DOWN)) - int(c.hit(*UP)), 0, gh - 1)
+        dy = int(c.hit(*DOWN)) - int(c.hit(*UP))
+        cur[1] = clamp(cur[1] + (-dy if self.flip else dy), 0, gh - 1)       # seen from behind, up is a rank back
         n = len(self.roster)
         if c.hit(*NEXT):
             self.pick = (self.pick + 1) % n
@@ -1034,12 +1139,15 @@ class Stage:
         return True
 
 
-def make(data, sid, rate=RATE, exact=False):
-    """The wave ``sid`` of a game, ready to play."""
-    spec = (getattr(data, "waves", None) or {}).get(sid)
+def make(data, sid, rate=RATE, exact=False, view=None, formation=None):
+    """The wave ``sid`` of a game, ready to play. ``view``: the player's own way of seeing it, over the wave's;
+    ``formation``: ranks to come in place of the wave's own (a draft the player made before)."""
+    spec = spec_of(data, sid)
     if not isinstance(spec, dict):
         raise KeyError("no wave '%s'" % sid)
-    return Stage(spec, sid, data, rate, exact)
+    if formation:
+        spec = dict(spec, formation=list(formation))
+    return Stage(spec, sid, data, rate, exact, view)
 
 
 # --------------------------------------------------------------------------- #
@@ -1147,17 +1255,7 @@ def autoplay(stage, profile="ace", data=None, ticks=20 * 240):
     stage.paused = None
     n = 0
     while not stage.result and n < ticks:
-        move, fire = pilot.intent()
-        stage.events = []
-        stage.tick += 1
-        stage.ticks += 1
-        stage._platform(move, 0, fire, smooth=True)
-        stage._formation()
-        stage._rogues()
-        stage._shots()
-        stage._pickups()
-        stage._blasts()
-        stage._goal()
+        stage.fly(pilot)
         n += 1
     return stage
 
@@ -1209,6 +1307,7 @@ class View:
         self.st = stage
         self.sprites = (getattr(data, "sprites", None) or {}) if data is not None else {}
         self.cache = {}
+        self.tones, self.seen = {}, None
 
     def versions(self, name, builtin, base, tint=None):
         key = (name, builtin, base, tint)
@@ -1234,9 +1333,14 @@ class View:
         sy = min(sy, sx)
         return sx, sy, max(0, (cols - sx * st.W) // 2), max(0, (ph - sy * st.H) // 2)
 
+    @staticmethod
+    def room(sx, sy):
+        """The most a drawing may be, across and down, in a slot of ``sx`` by ``sy`` pixels."""
+        return sx - (1 if sx > 3 else 0), sy - (1 if sy > 8 else 0)
+
     def _stamp(self, buf, cols, ph, versions, frame, px_, py_, sx, sy, fallback):
         """A picture in the slot whose top left pixel is ``px_, py_`` (the largest drawing that fits it)."""
-        v = self.fit(versions, sx - (1 if sx > 3 else 0), sy - (1 if sy > 4 else 0))
+        v = self.fit(versions, *self.room(sx, sy))
         if v is None:
             for oy in range(max(1, sy - 1)):
                 for ox in range(max(1, sx - 1)):
@@ -1256,12 +1360,87 @@ class View:
 
     def pixels(self, cols, rows, phase=0):
         """Rows of cells ``(None, top, bottom)``: two pixels a cell."""
+        buf = self._look(self._paint(cols, rows * 2, phase))
+        return [[(None, buf[2 * r][x], buf[2 * r + 1][x]) for x in range(cols)] for r in range(rows)]
+
+    def dots(self, cols, rows, phase=0):
+        """Rows of cells ``(char, fg, bg)`` in braille: eight pixels a cell, lit or not, in one colour (the
+        brightest of them)."""
+        w, h = cols * 2, rows * 4
+        raw = self._paint(w, h, phase, stars=700)
+        sky = self.st.colors["sky"]
+        lit = [[c is not sky and c != sky for c in row] for row in raw]
+        buf = self._look(raw, scan=False)
+        if self.st.flip:
+            lit.reverse()
+        dark = buf[0][0] if not any(lit[0]) else self._tone(sky)
+        out = []
+        for r in range(rows):
+            y = r * 4
+            l0, l1, l2, l3 = lit[y], lit[y + 1], lit[y + 2], lit[y + 3]
+            b0, b1, b2, b3 = buf[y], buf[y + 1], buf[y + 2], buf[y + 3]
+            row = []
+            for cx in range(cols):
+                x = cx * 2
+                bits = (l0[x] and 1) | (l1[x] and 2) | (l2[x] and 4) | (l0[x + 1] and 8) | (l1[x + 1] and 16) \
+                    | (l2[x + 1] and 32) | (l3[x] and 64) | (l3[x + 1] and 128)
+                if not bits:
+                    row.append((" ", None, dark))
+                    continue
+                best = None
+                for ln, bn in ((l0, b0), (l1, b1), (l2, b2), (l3, b3)):
+                    for xx in (x, x + 1):
+                        if ln[xx]:
+                            c = bn[xx]
+                            if best is None or c[0] + c[1] + c[2] > best[0] + best[1] + best[2]:
+                                best = c
+                row.append((chr(0x2800 + bits), best, dark))
+            out.append(row)
+        return out
+
+    def _tone(self, c, dim=False):
+        """A colour as the view shows it: in shades of the tint if there is one; ``dim``: on a darker line."""
+        key = (c, dim)
+        got = self.tones.get(key)
+        if got is None:
+            view, sky = self.st.view, self.st.colors["sky"]
+            tint = view.get("tint")
+            t = (TINTS.get(tint) or colour(tint, None)) if tint else None
+            out = c
+            if t is not None:
+                if c == sky:
+                    k = 0.05
+                else:
+                    lum = (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255.0
+                    k = 1.0 if lum > 0.55 else 0.72 if lum > 0.3 else 0.45 if lum > 0.12 else 0.22
+                out = (int(t[0] * k), int(t[1] * k), int(t[2] * k))
+            if dim:
+                out = (out[0] * 11 // 20, out[1] * 11 // 20, out[2] * 11 // 20)
+            got = self.tones[key] = out
+        return got
+
+    def _look(self, buf, scan=True):
+        """The picture as the wave's view has it: the other way up, tinted, every other line darker."""
+        view = self.st.view
+        if self.seen != (view.get("tint"), view.get("scan")):
+            self.seen, self.tones = (view.get("tint"), view.get("scan")), {}
+        if self.st.flip:
+            buf.reverse()
+        scan = scan and bool(view.get("scan"))
+        if view.get("tint") or scan:
+            tone = self._tone
+            for y, row in enumerate(buf):
+                dim = scan and y % 2 == 1
+                buf[y] = [tone(c, dim) for c in row]
+        return buf
+
+    def _paint(self, cols, ph, phase=0, stars=90):
+        """The field as rows of pixels, ``cols`` by ``ph`` of them, each a colour."""
         st, C = self.st, self.st.colors
-        ph = rows * 2
         sx, sy, x0, y0 = self.layout(cols, ph)
         sky = C["sky"]
         buf = [[sky] * cols for _ in range(ph)]
-        for i in range(cols * ph // 90):                 # a few stars, the same every time
+        for i in range(cols * ph // stars):              # a few stars, the same every time
             n = (i * 2654435761 + 12345) & 0xffffffff
             buf[(n >> 8) % ph][n % cols] = C["star"]
         fw, fh = sx * st.W, sy * st.H
@@ -1326,7 +1505,7 @@ class View:
                 for ox in (-rx, rx):
                     if 0 <= x + ox < cols and 0 <= y + oy < ph and (oy + age) % 2 == 0:
                         buf[y + oy][x + ox] = c
-        return [[(None, buf[2 * r][x], buf[2 * r + 1][x]) for x in range(cols)] for r in range(rows)]
+        return buf
 
     def draft_origin(self):
         st = self.st
@@ -1347,7 +1526,7 @@ class View:
                 if (c, r) not in st.draft and 0 <= y + sy // 2 < ph and 0 <= x + sx // 2 < cols:
                     buf[y + sy // 2][x + sx // 2] = C["grid"] if [c, r] != st.cursor else C["cursor"]
         c, r = st.cursor
-        x, y = x0 + (gc + c) * sx - (1 if sx > 3 else 0), top + (gr + r) * sy - (1 if sy > 4 else 0)
+        x, y = x0 + (gc + c) * sx - (1 if sx > 3 else 0), top + (gr + r) * sy - (1 if sy > 8 else 0)
         w, h = sx, sy
         for ox, oy in ((0, 0), (1, 0), (0, 1), (w - 1, 0), (w - 2, 0), (w - 1, 1), (0, h - 1), (1, h - 1), (0, h - 2),
                        (w - 1, h - 1), (w - 2, h - 1), (w - 1, h - 2)):
@@ -1374,6 +1553,8 @@ class View:
         else:
             third = max(1, cols // 3)
             out += [(0, 0, third, rows, "left"), (cols - third, 0, cols, rows, "right"), (third, 0, cols - third, rows, "space")]
+        if st.flip:
+            out = [(xa, rows - yb, xb, rows - ya, k) for xa, ya, xb, yb, k in out]
         return out
 
     def glyphs(self, cols, rows, color=True, unicode=True):
@@ -1419,6 +1600,11 @@ class View:
         p = st.plat
         if not (p.invuln and st.tick % 4 < 2):
             put(p.x, p.y, "A", C["hot"] if p.locked else C["platform"])
+        if st.flip:
+            out.reverse()
+        if st.view.get("tint"):
+            self._look([])                               # (the tones are the view's as it is now)
+            out = [[(ch, self._tone(fg) if fg else fg, self._tone(bg) if bg else bg) for ch, fg, bg in row] for row in out]
         return out
 
     # ---- words -------------------------------------------------------------- #
@@ -1433,6 +1619,7 @@ class View:
         st, p = self.st, self.st.plat
         heart = "♥" if unicode else "*"
         short = width < 60
+        down = "THROUGH" if st.flip else "DOWN"
         parts = [] if short else [(st.name + "  ", "title")]
         if st.phase == "draft":
             left = st.budget - st.spent()
@@ -1447,14 +1634,14 @@ class View:
             mods = "".join(st.mod_specs.get(v[0], {}).get("char", "?") for _, v in sorted(p.mods.items()))
             if mods:
                 parts.append(("  [%s]" % mods, "good"))
-            parts += [("  DOWN %d/%d" % (st.landed, st.land_need), "alert" if st.landed else "info"),
+            parts += [("  %s %d/%d" % (down, st.landed, st.land_need), "alert" if st.landed else "info"),
                       ("  LEFT %d" % sum(1 for u in st.units if u.alive), "text"),
                       ("  %d" % st.score if short else "  SCORE %d" % st.score, "text")]
         else:
             most = int(st.cmd_spec.get("most", 6))
             on, off = ("●", "○") if unicode else ("#", "-")
             parts += [("CMD ", "dim"), (on * st.command + off * max(0, most - st.command), "prompt"),
-                      ("  DOWN %d/%d" % (st.landed, st.land_need), "good" if st.landed else "info"),
+                      ("  %s %d/%d" % (down, st.landed, st.land_need), "good" if st.landed else "info"),
                       ("  UNITS %d" % sum(1 for u in st.units if u.alive), "text"),
                       ("  TARGET " if not short else " ", "dim"), (heart * max(0, p.lives), "hurt"),
                       (" " + self._heat(unicode, 6 if not short else 4), "hurt" if p.locked else "ammo")]
@@ -1499,6 +1686,12 @@ class View:
         return []
 
 
+def signal_label(stage, name):
+    """An order's word (seen from behind, a formation that comes down a rank goes on one)."""
+    s = stage.signals[name]
+    return "Advance" if name == "drop" and stage.flip and s["label"] == SIGNALS["drop"]["label"] else s["label"]
+
+
 def help_line(stage, unicode=True, menu=False):
     lr = "←→" if unicode else "<>"
     end = "Esc menu" if menu else "P pause"
@@ -1506,9 +1699,9 @@ def help_line(stage, unicode=True, menu=False):
         return ("%s%s move  SPACE set  Z take  1-%d kind  R row  C clear  ENTER launch  %s"
                 % ("↑↓" if unicode else "^v", lr, len(stage.roster), end))
     if stage.side == "send":
-        sig = "  ".join("%s %s(%d)" % (s["key"], s["label"], s["cost"]) for s in stage.signals.values())
+        sig = "  ".join("%s %s(%d)" % (s["key"], signal_label(stage, k), s["cost"]) for k, s in stage.signals.items())
         return "%s leader  SPACE fire  %s  %s" % (lr, sig, end)
-    return "%s move (tap: a step)  SPACE fire  %s" % (lr, end)
+    return "%s move (tap: a step)  SPACE fire  V view  %s" % (lr, end)
 
 
 def help_lines(stage):
@@ -1517,9 +1710,10 @@ def help_lines(stage):
         out = [("Arrows", "Draft: move the cursor"), ("Space, Z", "Draft: set down, take back"),
                ("1-9, Tab", "Draft: the kind"), ("R, C", "Draft: fill the row, clear"), ("Enter", "Launch"),
                ("Lt / Rt", "Choose the leader"), ("Space", "The leader fires")]
-        return out + [(s["key"], "%s: %s (%d command)" % (s["label"], s["about"], s["cost"]))
-                      for s in stage.signals.values()]
-    return [("Lt / Rt", "Move: a tap is a step, held it slides"), ("Space", "Fire (held: keeps firing)")]
+        return out + [(s["key"], "%s: %s (%d command)" % (signal_label(stage, k), s["about"], s["cost"]))
+                      for k, s in stage.signals.items()] + [("V", "The picture: pixels, dots, letters")]
+    return [("Lt / Rt", "Move: a tap is a step, held it slides"), ("Space", "Fire (held: keeps firing)"),
+            ("V", "The picture: pixels, dots, letters")]
 
 
 # --------------------------------------------------------------------------- #
@@ -1537,6 +1731,13 @@ class Runner:
     def over(self):
         return self.stage.over
 
+    def braille(self):
+        """Whether braille dots can be drawn here (not in the Windows console's own fonts, nor the Linux console's)."""
+        if self.screen is None:
+            return True
+        from . import menu as menus
+        return menus.ring_able(self.screen.term)
+
     def pause_key(self, name):
         st = self.stage
         return self.__dict__.get("menu_on", False) and name in PAUSE and not st.paused and not st.result
@@ -1548,6 +1749,15 @@ class Runner:
 
     def step(self, c):
         st = self.stage
+        if c.hit("v") and not st.result:                 # the picture another way (it changes nothing of the wave)
+            style = STYLES[(STYLES.index(st.view["style"]) + 1) % len(STYLES)]
+            game = self.__dict__.get("game")
+            if game is not None:
+                game.world.vars[VIEW_VARS["style"]] = style
+                st.look(player_view(game.world, st.side))
+            else:
+                st.look(dict(st.view, style=style))
+            st.tell("Picture: %s" % style, "info", 1.5)
         st.step(c)
         if self.audio is not None:
             played = set()
@@ -1568,10 +1778,13 @@ class Runner:
         paint = self.screen.paint if self.screen is not None else Painter(depth)
         info = self.view.info(W, unicode)
         vh = max(3, H - 3 - len(info))
-        if unicode and depth:
-            pic = self.view.pixels(W, vh, st.tick // 3)
-        else:
+        style = st.view["style"]
+        if not (unicode and depth) or style == "letters":
             pic = self.view.glyphs(W, vh, color=bool(depth), unicode=unicode)
+        elif style == "dots" and self.braille():
+            pic = self.view.dots(W, vh, st.tick // 3)
+        else:
+            pic = self.view.pixels(W, vh, st.tick // 3)
         rows = [paint.text(self.view.hud(unicode, W), W)] + pic
         lines = self.view.banner()
         if lines:
@@ -1603,7 +1816,7 @@ class Runner:
                 elif st.side == "send":                  # the footer names the orders
                     line, at = help_line(st, unicode, self.__dict__.get("menu_on", False)), 0
                     for name, s in st.signals.items():
-                        word = "%s %s(%d)" % (s["key"], s["label"], s["cost"])
+                        word = "%s %s(%d)" % (s["key"], signal_label(st, name), s["cost"])
                         at = line.find(word)
                         if at >= 0:
                             hits.append((at, 1 + vh, at + len(word), H, "sig:" + name))
@@ -1647,6 +1860,7 @@ def play_frame(stage, term, audio=None, keys=None, clock=None, game=None, data=N
     opened = None
     if game is not None:
         runner.menu_on = True
+        runner.game = game
 
         def opened(loop):
             if menus.paused(game, screen, loop.keys, runner.backdrop, title=stage.name,
@@ -1774,28 +1988,150 @@ def play_text(stage, write, read):
     return stage.result
 
 
+def framed(game):
+    """Whether the terminal can show a wave as a picture redrawn in place (else it is played in typed lines)."""
+    term, settings = game.term, game.settings
+    try:
+        cols, rows = term.size()
+        size_ok = cols >= 24 and rows >= 12
+    except Exception:
+        size_ok = True
+    return bool(term.is_tty and term.ansi and size_ok and term.inp is None and not settings.get("lines")
+                and not settings.get("scroll_levels"))
+
+
+class Attract:
+    """Waves that play themselves, one after another, for a menu to lie over: a pilot at the platform of each.
+    ``rows()`` is the picture now, by the clock (as a menu's backdrop is asked for it)."""
+
+    def __init__(self, game, waves, screen=None, pilot=None, clock=None):
+        import time
+        self.game, self.screen, self.pilot_name = game, screen, pilot
+        self.waves = [w for w in (waves or []) if isinstance(spec_of(game.data, w), dict)]
+        self.now = clock or time.monotonic
+        self.n = -1
+        self.stage = self.runner = self.pilot = None
+        self.last = self.now()
+        self.next()
+
+    def next(self):
+        if not self.waves:
+            return
+        self.n = (self.n + 1) % len(self.waves)
+        spec = dict(spec_of(self.game.data, self.waves[self.n]), side="hold", ready=False, intro=None)
+        spec.pop("formation_of", None)
+        st = self.stage = Stage(spec, self.waves[self.n], self.game.data)
+        st.paused = None
+        st.look(player_view(self.game.world, "hold"))
+        self.pilot = Pilot(st, profile_of(self.game.data, self.pilot_name or spec.get("profile") or "ace"))
+        self.runner = Runner(st, self.screen, None, self.game.data)
+
+    def show_on(self, screen):
+        self.screen = screen
+        if self.runner is not None:
+            self.runner.screen = screen
+        self.last = self.now()
+
+    def tick(self, n=1):
+        for _ in range(n):
+            if self.stage is None:
+                return
+            self.stage.fly(self.pilot)
+            if self.stage.over:
+                self.next()
+
+    def rows(self):
+        if self.stage is None:
+            return []
+        now = self.now()
+        due = int((now - self.last) * self.stage.rate)
+        if due > 0:
+            self.last = now if due > 6 else self.last + due / float(self.stage.rate)
+            self.tick(min(due, 6))
+        self.stage.look(player_view(self.game.world, "hold"))    # as the menu's own options stand now
+        scr = self.screen
+        if scr is None:
+            return self.runner.rows(80, 24)
+        W, H = scr.size()
+        rows = self.runner.rows(W, H, scr.paint.depth, scr.unicode and scr.glyphs.get("half") == "▀")
+        cfg = getattr(self.game.data, "config", None) or {}                # over it, the game's name: not a score
+        rows[0] = scr.paint.text([(str(cfg.get("title") or ""), "title"), ("  " + str(cfg.get("subtitle") or ""), "dim")], W)
+        return rows
+
+
+def play_menu(game, scene, keys=None, clock=None):
+    """A scene that is a menu (``"wave_menu": {"menu": name, "waves": [...], "pilot": profile}``): the game's
+    menu of that name, over waves that play themselves, for as long as the game is in the scene. What is
+    chosen runs its effects (a wave, say, that comes back here when it is over); an item whose ``id`` is
+    ``quit`` leaves the game. Esc at its top does nothing: there is no other way out of it. Where the
+    terminal takes typed lines only, the menu is asked in lines, and Esc there leaves it for the scene's text."""
+    from . import conditions, menu as menus
+    from .frame import Screen
+    from .keys import KeyReader
+    spec = scene.get("wave_menu")
+    spec = spec if isinstance(spec, dict) else {"menu": spec}
+    name, sid = str(spec.get("menu")), game.world.scene_id
+    if getattr(game, "wave_menu_open", None) == sid:
+        return None                                      # it is open already, under what came back here
+    game.wave_menu_open = sid
+    got = screen = behind = None
+    try:
+        while not game.over and game.world.scene_id == sid:
+            m = menus.from_data(game, name)
+            if m is None:
+                game.say("There is no menu called '%s'." % name, "error")
+                break
+            if not framed(game) and keys is None:
+                got = menus.show(game.ui, m)
+                if got is None:
+                    break
+            else:
+                if screen is None:                       # the picture behind goes on from where it was
+                    screen = Screen(game.term, keys or KeyReader(), {}, game.term.animate)
+                    screen.start()
+                    if behind is None:
+                        behind = Attract(game, spec.get("waves"), screen, spec.get("pilot"), clock)
+                    behind.show_on(screen)
+                try:
+                    got = menus.over(screen, m, behind.rows, game.ui, dim=float(spec.get("dim", 0.5)),
+                                     live=bool(behind.waves))
+                except KeyboardInterrupt:
+                    got = None
+                    game.over = "quit"
+                if got is None:
+                    if keys is not None and not getattr(keys, "keys", True):
+                        break                            # (a script of keys that has run out)
+                    continue
+            if got.id == "quit":
+                game.over = "quit"
+                break
+            if got.effects:
+                if screen is not None:
+                    screen.stop()
+                    screen = None
+                conditions.run(got.effects, game)
+    finally:
+        game.wave_menu_open = None
+        if screen is not None:
+            screen.stop()
+    return got
+
+
 def play_scene(game, scene):
     """Play the wave of a CLIo scene, then go on with the story: the scene's (or the wave's) effects for a
     win or a loss; a loss with none ends the game."""
     from . import conditions
     w, term, settings = game.world, game.term, game.settings
     sid = scene.get("wave")
-    spec = game.data.waves.get(sid) or {}
-    stage = make(game.data, sid)
-    size_ok = True
-    try:
-        cols, rows = term.size()
-        size_ok = cols >= 24 and rows >= 12
-    except Exception:
-        pass
+    spec = spec_of(game.data, sid) or {}
+    before = (w.vars.get("waves") or {}).get(spec.get("formation_of")) or {}       # a draft the player made
+    stage = make(game.data, sid, view=player_view(w, spec.get("side", "hold")), formation=before.get("draft"))
     if spec.get("music"):
         try:
             game.audio.music(spec["music"])
         except Exception:
             pass
-    frame = term.is_tty and term.ansi and size_ok and term.inp is None and not settings.get("lines") \
-        and not settings.get("scroll_levels")
-    if frame:
+    if framed(game):
         play_frame(stage, term, game.audio, game=game, touch=settings.get("touch"))
     else:
         def read(prompt):
@@ -1886,11 +2222,29 @@ def problems(data):
         elif v.get("aim") is not None and v["aim"] not in AIMS:
             out.append("invaders profile '%s': aim should be one of %s" % (k, ", ".join(AIMS)))
     profiles = set(PROFILES) | set(cfg.get("profiles") or {})
-    for sid, spec in waves.items():
+    def view_problems(where, view):
+        if view is None:
+            return
+        if not isinstance(view, dict):
+            out.append("%s: view should be an object" % where)
+            return
+        if view.get("style") is not None and view["style"] not in STYLES:
+            out.append("%s: view style should be one of %s" % (where, ", ".join(STYLES)))
+        if view.get("tint") and view["tint"] not in TINTS and colour(view["tint"], None) is None:
+            out.append("%s: view tint should be one of %s, or #rrggbb" % (where, ", ".join(TINTS)))
+
+    view_problems("game.json invaders", cfg.get("view"))
+    for sid, raw_spec in waves.items():
         where = "wave '%s'" % sid
-        if not isinstance(spec, dict):
+        if not isinstance(raw_spec, dict):
             out.append("%s should be an object" % where)
             continue
+        if raw_spec.get("as") is not None and raw_spec["as"] not in waves:
+            out.append("%s: it is as '%s', which is not a wave" % (where, raw_spec["as"]))
+        spec = spec_of(data, sid)
+        view_problems(where, spec.get("view"))
+        if spec.get("formation_of") is not None and spec["formation_of"] not in waves:
+            out.append("%s: formation_of '%s', which is not a wave" % (where, spec["formation_of"]))
         if spec.get("side") is not None and spec["side"] not in SIDES:
             out.append("%s: side should be hold or send" % where)
         side = spec.get("side", "hold")
@@ -1945,7 +2299,16 @@ def problems(data):
         for k, v in (spec.get("rules") or {}).items():
             if k not in RULES:
                 out.append("%s: rules '%s' is not one of %s" % (where, k, ", ".join(RULES)))
+    menus_ = getattr(data, "menus", None) or {}
     for sid, sc in (getattr(data, "scenes", None) or {}).items():
         if sc.get("wave") and sc["wave"] not in waves:
             out.append("scene '%s': unknown wave '%s'" % (sid, sc["wave"]))
+        wm = sc.get("wave_menu")
+        if wm:
+            wm = wm if isinstance(wm, dict) else {"menu": wm}
+            if wm.get("menu") not in menus_:
+                out.append("scene '%s': wave_menu names '%s', which is not a menu" % (sid, wm.get("menu")))
+            for w in wm.get("waves") or []:
+                if w not in waves:
+                    out.append("scene '%s': wave_menu plays '%s', which is not a wave" % (sid, w))
     return out
