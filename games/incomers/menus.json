@@ -7,72 +7,10 @@
    {
     "id": "story",
     "label": "Story",
-    "state": "set 1",
-    "tone": "warn",
-    "when": "!st1_won",
     "hint": "A recruit set of three. It starts with you leading the column.",
     "effects": [
      {
-      "goto": "st1"
-     }
-    ]
-   },
-   {
-    "id": "story2",
-    "label": "Story",
-    "state": "set 2",
-    "tone": "warn",
-    "when": {
-     "all": [
-      "st1_won",
-      "!st2_won"
-     ]
-    },
-    "hint": "Set 2: the marksman.",
-    "effects": [
-     {
-      "goto": "st2"
-     }
-    ]
-   },
-   {
-    "id": "story3",
-    "label": "Story",
-    "state": "set 3",
-    "tone": "warn",
-    "when": {
-     "all": [
-      "st2_won",
-      "!st3_won"
-     ]
-    },
-    "hint": "Set 3: a defence drill.",
-    "effects": [
-     {
-      "goto": "st3"
-     }
-    ]
-   },
-   {
-    "id": "story_again",
-    "label": "Story",
-    "state": "passed",
-    "tone": "good",
-    "when": "st3_won",
-    "confirm": "Take the recruit set again?",
-    "hint": "All three sets passed. Take them again.",
-    "effects": [
-     {
-      "clear": "st1_won"
-     },
-     {
-      "clear": "st2_won"
-     },
-     {
-      "clear": "st3_won"
-     },
-     {
-      "goto": "st1"
+      "goto": "story"
      }
     ]
    },
@@ -247,6 +185,26 @@
        ]
       ],
       "hint": "From behind: your formation at the foot of the screen, going up."
+     },
+     {
+      "kind": "cycle",
+      "label": "PACIFY led",
+      "var": "wave_lead",
+      "choices": [
+       [
+        "auto",
+        "As the module"
+       ],
+       [
+        "orders",
+        "By orders"
+       ],
+       [
+        "direct",
+        "By hand"
+       ]
+      ],
+      "hint": "By orders: it marches by itself; you choose who fires and give orders. By hand (a trial): the arrows move the whole formation, Space fires its nearest gun."
      }
     ]
    },

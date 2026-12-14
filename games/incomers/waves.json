@@ -118,6 +118,11 @@
    "kind": "ship",
    "sprite": "platform_ship",
    "lives": 3
+  },
+  "direct": {
+   "platform": {
+    "lives": 5
+   }
   }
  },
  "p2": {
@@ -153,6 +158,12 @@
    "kind": "ship",
    "sprite": "platform_ship",
    "lives": 3
+  },
+  "direct": {
+   "budget": 28,
+   "rules": {
+    "advance": 0.06
+   }
   }
  },
  "p3": {
@@ -193,44 +204,13 @@
    "kind": "ship",
    "sprite": "platform_ship",
    "lives": 3
+  },
+  "direct": {
+   "budget": 28,
+   "rules": {
+    "drop": 0.6,
+    "advance": 0.06
+   }
   }
- },
- "st1": {
-  "as": "p1",
-  "name": "STORY 1: Advance",
-  "view": {
-   "flip": true
-  },
-  "intro": [
-   "Recruit set 1. You lead a pacifying column down to a platform that is firing on it.",
-   "Yours are at the foot of the screen. Spend the requisition, then take them through.",
-   "Three through, or the platform silenced."
-  ]
- },
- "st2": {
-  "as": "p2",
-  "name": "STORY 2: Marksman",
-  "view": {
-   "flip": true
-  },
-  "intro": [
-   "Recruit set 2. This platform picks off whatever cost you most.",
-   "The formation you send now is kept on file."
-  ]
- },
- "st3": {
-  "as": "h2",
-  "name": "STORY 3: Defence drill",
-  "formation_of": "st2",
-  "view": {
-   "flip": false,
-   "tint": "amber",
-   "scan": true
-  },
-  "intro": [
-   "Recruit set 3. A defence drill: hold the platform.",
-   "The formation is on file. You have seen it before, from behind.",
-   "Not an invasion."
-  ]
  }
 }

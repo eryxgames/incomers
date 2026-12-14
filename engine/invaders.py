@@ -30,6 +30,11 @@ The formation steps on a beat, which shortens as its ranks thin. An invader with
 leaves the formation: a rogue, quick, with one hit left, that goes for the platform. The platform's
 gun heats with every shot and locks when it is too hot; pickups change its trigger, payload and barrel.
 
+A campaign (``campaigns.json``) is waves in order, each with words of its own (:func:`play_campaign`): a
+story kept in one file. A wave's ``events`` change its view or say a line when something has come about,
+and ``view_when`` lays a view over it while the gun is locked, a jammer lives or the platform is hit. What
+the player sends is led by ``orders`` or, ``"lead": "direct"``, moved by hand as a platform is.
+
 A wave may be ``"as"`` another (it has that one's keys under its own). ``view`` says how it is drawn
 (``style`` pixel / dots / letters, ``tint``, ``scan``, ``flip``); the player's own choice lies over it. A
 scene with ``"wave_menu"`` is a menu of the game's over waves that play themselves (:func:`play_menu`).
@@ -120,6 +125,8 @@ RULES = {"beat": [0.8, 0.12],      # seconds a beat lasts: a full formation's, t
          "step": 0.5,              # slots the formation moves a beat
          "drop": 0.4,              # slots it comes down at an edge
          "top": 0.5,               # slots from the top it starts at
+         "advance": 0.03,          # slots a formation led by hand comes down a beat, by itself
+         "gun": 0.45,              # seconds between its shots, at least
          "rogue": 2.4,             # slots a second, a rogue coming down
          "shots": 5,               # invaders' shots in the air at most
          "pickup": 2.5}            # slots a second, a pickup falling
@@ -135,6 +142,21 @@ TINTS = {"green": (70, 255, 130), "amber": (255, 176, 40), "white": (236, 236, 2
 # The player's own choice of them, kept in the world's variables (a game's menu sets them: a ``cycle`` with
 # ``"var": "wave_style"``): ``wave_style`` and ``wave_tint`` ("" or "auto": as the wave says), ``wave_flip``
 # (``on``, ``off``, or as the wave says; only where the player sends).
+# How a formation the player sends is led. ``orders``: it marches by itself from edge to edge; the player
+# chooses the leader, makes it fire, and gives orders. ``direct``: the player moves the whole formation, as a
+# platform is moved (a tap is half a slot, a held key slides); it comes down a little every beat by itself;
+# Space fires from whichever of its guns that is ready stands nearest over the platform, and nobody fires
+# unasked. The player's own choice of it is the world's variable ``wave_lead``.
+LEADS = ("orders", "direct")
+LEAD_VAR = "wave_lead"
+# What a wave's ``events`` are told by (``when``), all of which must hold: the beats gone, seconds, invaders
+# down, kills (each at least), invaders left, the platform's lives (each at most).
+WHENS = {"beat": 1, "seconds": 1, "landed": 1, "kills": 1, "left": -1, "lives": -1}
+# And what ``view_when`` lays over the view for as long as it lasts: the gun locked, a jammer alive, the
+# platform just hit.
+MOMENTS = ("locked", "jammed", "hurt")
+STEP_KEYS = ("id", "wave", "won", "lost", "on_won", "on_lost")     # what a campaign's step has besides its wave
+
 VIEW_VARS = {"style": "wave_style", "tint": "wave_tint", "flip": "wave_flip", "scan": "wave_scan"}
 
 COLORS = {"sky": "#06080c", "star": "#1c2230", "ground": "#39424f", "line": "#5a1f24", "shot": "#fffff0",
@@ -259,11 +281,18 @@ def player_view(world, side="hold"):
     return own
 
 
+def player_lead(world):
+    """How the player chose to lead what they send (the world's ``wave_lead``), or None: as the wave says."""
+    lead = (getattr(world, "vars", None) or {}).get(LEAD_VAR)
+    return lead if lead in LEADS else None
+
+
 def spec_of(data, sid):
-    """A wave's spec, whole: with what it takes from the wave it is ``"as"`` (and that one's, in turn)."""
+    """A wave's spec, whole: with what it takes from the wave it is ``"as"`` (and that one's, in turn).
+    ``sid``: a wave's name, or a spec written out (a campaign's step)."""
     waves = getattr(data, "waves", None) or {}
-    spec = waves.get(sid)
-    seen = {sid}
+    spec = sid if isinstance(sid, dict) else waves.get(sid)
+    seen = set() if isinstance(sid, dict) else {sid}
     while isinstance(spec, dict) and spec.get("as") in waves and spec["as"] not in seen:
         base = waves[spec["as"]]
         seen.add(spec["as"])
@@ -274,6 +303,40 @@ def spec_of(data, sid):
         if not base.get("as"):
             merged.pop("as", None)
         spec = merged
+    return spec
+
+
+def led(data, spec, lead=None):
+    """A wave's spec as it is led: by hand (``lead`` or its own ``"lead": "direct"``) what its ``direct`` says
+    (and the game's ``invaders.direct``) lies over it - a budget, rules, a platform of its own for that way."""
+    mode = lead if lead in LEADS else spec.get("lead")
+    if mode != "direct" or spec.get("side") != "send":
+        return spec
+    over = dict(settings_of(data).get("direct") or {}) if data is not None else {}
+    for k, v in (spec.get("direct") or {}).items():
+        over[k] = dict(over.get(k) or {}, **v) if isinstance(v, dict) and isinstance(over.get(k), dict) else v
+    out = dict(spec)
+    for k, v in over.items():
+        out[k] = dict(spec.get(k) or {}, **v) if isinstance(v, dict) and isinstance(spec.get(k), (dict, type(None))) else v
+    return out
+
+
+def steps_of(camp):
+    """A campaign's steps, each with an ``id`` (its own, or its place)."""
+    out = []
+    for i, st in enumerate((camp or {}).get("steps") or []):
+        if isinstance(st, str):
+            st = {"wave": st}
+        if isinstance(st, dict):
+            out.append(dict(st, id=str(st.get("id") or "%d" % (i + 1))))
+    return out
+
+
+def step_wave(step):
+    """A step's wave, written out: the step without what is the campaign's, as the wave it names."""
+    spec = {k: v for k, v in step.items() if k not in STEP_KEYS}
+    if step.get("wave"):
+        spec["as"] = step["wave"]
     return spec
 
 
@@ -348,6 +411,12 @@ class Stage:
     def __init__(self, spec, sid="wave", data=None, rate=RATE, exact=False, view=None):
         self.id, self.spec, self.rate, self.exact = sid, spec, rate, bool(exact)
         self.data = data
+        self.own, self.event_view, self.moment = view, {}, {}
+        self.happened = set()
+        self.triggers = [e for e in (spec.get("events") or []) if isinstance(e, dict)]
+        cfg_ = settings_of(data)
+        self.view_when = dict(cfg_.get("view_when") or {}, **(spec.get("view_when") or {}))
+        self.lead_mode = spec.get("lead") if spec.get("lead") in LEADS else "orders"
         self.look(view)
         self.name = spec.get("title") or spec.get("name") or sid
         self.side = spec.get("side") if spec.get("side") in SIDES else "hold"
@@ -391,6 +460,8 @@ class Stage:
         self.beat_fast = max(2, min(self.beat_slow, int(round(float(beat[1]) * r))))
         self.step_x = max(1, int(round(float(rules["step"]) * FP)))
         self.drop_y = max(1, int(round(float(rules["drop"]) * FP)))
+        self.advance_y = max(0, int(round(float(rules.get("advance", 0.03)) * FP)))
+        self.gun_gap = max(1, int(round(float(rules.get("gun", 0.45)) * r)))
         self.rogue_v = max(1, int(round(float(rules["rogue"]) * FP / r)))
         self.pickup_v = max(1, int(round(float(rules["pickup"]) * FP / r)))
         self.max_shots = max(1, int(rules.get("shots", 6)))
@@ -424,6 +495,7 @@ class Stage:
         self.events = []
         self.note = ("", "text", 0)
         self.key_dir = self.key_age = self.fire_age = 0
+        self.fire_gap = 0
         # the side that sends: a draft first
         grid = spec.get("grid") if isinstance(spec.get("grid"), (list, tuple)) and len(spec["grid"]) == 2 else None
         rows = formation_rows(spec)
@@ -454,9 +526,53 @@ class Stage:
 
     # ---- set up ------------------------------------------------------------ #
     def look(self, own=None):
-        """How it is drawn from now on: the wave's view with ``own`` over it (the player's choice)."""
-        self.view = view_of(self.data, self.spec, own)
+        """How it is drawn from now on: the wave's view, what the moment and its events laid over it, and
+        ``own`` over all (the player's choice)."""
+        self.own = own
+        over = dict(self.moment)
+        over.update(self.event_view)
+        over.update(own or {})
+        self.view = view_of(self.data, self.spec, over)
         self.flip = bool(self.view["flip"])
+
+    def lead_by(self, mode):
+        """Led by ``orders`` or ``direct`` from now on (None: as the wave says)."""
+        if mode in LEADS:
+            self.lead_mode = mode
+
+    @property
+    def direct(self):
+        return self.side == "send" and self.lead_mode == "direct"
+
+    def _happen(self):
+        """The wave's events whose time has come (once each), and what the moment lays over the view."""
+        p = self.plat
+        if self.triggers and len(self.happened) < len(self.triggers):
+            now = {"beat": self.beats, "seconds": self.ticks / float(self.rate), "landed": self.landed,
+                   "kills": self.kills, "left": sum(1 for u in self.units if u.alive), "lives": p.lives}
+            for i, e in enumerate(self.triggers):
+                if i in self.happened:
+                    continue
+                when = e.get("when") if isinstance(e.get("when"), dict) else {}
+                if all(k in WHENS and _num(v) and (now[k] >= v if WHENS[k] > 0 else now[k] <= v) for k, v in when.items()):
+                    self.happened.add(i)
+                    if isinstance(e.get("view"), dict):
+                        self.event_view.update(e["view"])
+                        self.look(self.own)
+                    if e.get("say"):
+                        self.tell(str(e["say"]), e.get("role", "alert"), float(e.get("seconds", 3)))
+                    if e.get("sound"):
+                        self.events.append(str(e["sound"]))
+        if self.view_when:
+            on = {"locked": p.locked, "hurt": p.invuln > 0,
+                  "jammed": "jammed" in self.view_when and any(u.alive and "jam" in u.spec["skill"] for u in self.units)}
+            moment = {}
+            for name in MOMENTS:
+                if on[name] and isinstance(self.view_when.get(name), dict):
+                    moment.update(self.view_when[name])
+            if moment != self.moment:
+                self.moment = moment
+                self.look(self.own)
 
     def _snap(self, x):
         return clamp((x + HALF // 2) // HALF * HALF, 0, (self.W - 1) * FP)
@@ -569,7 +685,10 @@ class Stage:
             move, tap, fire = self._keys(c)
             self._platform(move, tap, fire)
         else:
-            self._lead(c)
+            if self.lead_mode == "direct":
+                self._lead_direct(c)
+            else:
+                self._lead(c)
             move, fire = self.pilot.intent()
             self._platform(move, 0, fire, smooth=True)
         self._world()
@@ -582,6 +701,7 @@ class Stage:
         self._pickups()
         self._blasts()
         self._goal()
+        self._happen()
 
     def fly(self, pilot):
         """One tick with a pilot at the platform and no keys (a wave that plays itself, the tests)."""
@@ -743,6 +863,7 @@ class Stage:
         for c_, r_, pw in marked:
             quick[(c_, r_)] = max(quick.get((c_, r_), 0), pw)
         in_air = sum(1 for s in self.shots if s.owner == "invader")
+        direct = self.direct
         for u in formed:
             if u.flash:
                 u.flash -= 1
@@ -752,7 +873,10 @@ class Stage:
                 u.open -= 1
             if low.get(u.c) is not u:
                 continue
-            if u.timer > 0:
+            if direct:
+                if u.cool and quick.get((u.c, u.r), 0) >= 0.5 and self.tick % 2:
+                    u.cool -= 1                          # beside a marker it is ready twice as soon
+            elif u.timer > 0:
                 u.timer -= 2 if quick.get((u.c, u.r), 0) >= 0.5 and self.tick % 2 else 1
                 if u.timer <= 0 and self._period(u.spec):
                     if in_air < self.max_shots:
@@ -768,7 +892,9 @@ class Stage:
     def _march(self, formed):
         left = min(u.c for u in formed) * FP + self.ox
         right = (max(u.c for u in formed) + 1) * FP + self.ox
-        if (self.dir > 0 and right + self.step_x > self.W * FP) or (self.dir < 0 and left - self.step_x < 0):
+        if self.direct:
+            self.oy += self.advance_y                    # led by hand it only comes on, a little a beat
+        elif (self.dir > 0 and right + self.step_x > self.W * FP) or (self.dir < 0 and left - self.step_x < 0):
             self.oy += self.drop_y
             self.dir = -self.dir
         else:
@@ -877,6 +1003,59 @@ class Stage:
             if c.hit(s["key"], "sig:" + name):
                 self.signal(name)
 
+    def guns(self):
+        """The invaders that can fire now, led by hand: the lowest of each column, armed and ready."""
+        return [u for u in self.exposed().values() if self._period(u.spec) and not u.cool]
+
+    def gun(self):
+        """Whose shot Space is, led by hand: the gun that is ready nearest over the platform, or None."""
+        guns = self.guns()
+        px = self.plat.cx
+        return min(guns, key=lambda u: (abs(u.cx - px), u.c)) if guns else None
+
+    def steer(self, way):
+        """The whole formation half a slot left (-1) or right (1), as far as the field goes. True if it moved."""
+        formed = self.formed()
+        if not formed or not way:
+            return False
+        left = min(u.c for u in formed) * FP + self.ox
+        right = (max(u.c for u in formed) + 1) * FP + self.ox
+        if (way > 0 and right + self.step_x > self.W * FP) or (way < 0 and left - self.step_x < 0):
+            return False
+        self.ox += way * self.step_x
+        self._place()
+        return True
+
+    def _lead_direct(self, c):
+        """Led by hand: the arrows move the formation, Space fires its nearest gun, Down (or Up) brings it on."""
+        if not self.formed():
+            return
+        slide, tap, fire = self._keys(c)
+        if tap:
+            self.steer(tap)
+        elif slide and self.tick % 3 == 0:
+            self.steer(slide)
+        if self.fire_gap:
+            self.fire_gap -= 1
+        if fire and not self.fire_gap:
+            u = self.gun()
+            if u is None:
+                if c.hit(*FIRE):
+                    self.events.append("no")
+            else:
+                self._fire(u)
+                self.fire_gap = self.gun_gap
+        g = self.gun()
+        if g is not None:
+            self.lead = g.c                              # (shown as the leader is: whose shot is next)
+        else:
+            self._lead_ok()
+        if c.hit(*(DOWN + UP)):
+            self.signal("drop")
+        for name, s in self.signals.items():
+            if name != "shift" and c.hit(s["key"], "sig:" + name):
+                self.signal(name)
+
     def _lead_fire(self, u):
         if u.cool or not self._period(u.spec):
             self.events.append("no")
@@ -894,6 +1073,8 @@ class Stage:
         if self.command < cost:
             self.events.append("no")
             self.tell("%s takes %d command. You have %d." % (s["label"], cost, self.command), "alert", 1.5)
+            return False
+        if name == "shift" and self.direct:
             return False
         if name == "shift":
             self.dir = -self.dir
@@ -1050,7 +1231,7 @@ class Stage:
                 rows.pop()
         else:
             rows = None
-        return {"draft": rows,
+        return {"draft": rows, "lead": self.lead_mode if self.side == "send" else None,
                 "result": self.result, "why": self.why, "side": self.side, "score": self.score, "kills": self.kills,
                 "landed": self.landed, "lives": self.plat.lives, "shots": self.plat.fired, "beats": self.beats,
                 "spent": self.spent() if self.side == "send" else 0, "budget": self.budget,
@@ -1139,15 +1320,19 @@ class Stage:
         return True
 
 
-def make(data, sid, rate=RATE, exact=False, view=None, formation=None):
-    """The wave ``sid`` of a game, ready to play. ``view``: the player's own way of seeing it, over the wave's;
-    ``formation``: ranks to come in place of the wave's own (a draft the player made before)."""
+def make(data, sid, rate=RATE, exact=False, view=None, formation=None, lead=None, name=None):
+    """The wave ``sid`` of a game (its name, or a spec written out), ready to play. ``view``: the player's own
+    way of seeing it, over the wave's; ``formation``: ranks to come in place of the wave's own (a draft the
+    player made before); ``lead``: how the player leads what they send, in place of the wave's way."""
     spec = spec_of(data, sid)
     if not isinstance(spec, dict):
         raise KeyError("no wave '%s'" % sid)
     if formation:
         spec = dict(spec, formation=list(formation))
-    return Stage(spec, sid, data, rate, exact, view)
+    spec = led(data, spec, lead)
+    stage = Stage(spec, name or (sid if isinstance(sid, str) else "wave"), data, rate, exact, view)
+    stage.lead_by(lead)
+    return stage
 
 
 # --------------------------------------------------------------------------- #
@@ -1162,6 +1347,7 @@ class Pilot:
         self.st, self.p = stage, dict(PROFILE, **(profile or {}))
         self.dir = 1
         self.last = (0, False)
+        self.goal = None                                 # where it is going, between one thought and the next
 
     def _threat(self, cx=None):
         """What is coming down on the platform (or on where it would be, ``cx``): ``(x, y, how wide)`` or None."""
@@ -1219,7 +1405,11 @@ class Pilot:
     def intent(self):
         st, pl, prof = self.st, self.st.plat, self.p
         if st.tick % max(1, int(prof.get("think", 1))):
+            if self.goal is not None:                    # it does not walk past where it meant to stop
+                d = self.goal - pl.cx
+                self.last = (sign(d) if abs(d) > st.pv["speed"] // 2 else 0, self.last[1])
             return self.last
+        self.goal = None
         over = [u for u in st.units if u.alive and abs(u.cx - pl.cx) < FP * 3 // 8 and u.y < pl.y
                 and (prof.get("rogues") or not u.rogue)]
         heat_ok = pl.heat + st.pv["heat"] <= st.pv["limit"] * float(prof.get("calm", 80)) / 100.0
@@ -1238,13 +1428,16 @@ class Pilot:
             tx = self._target()
             if tx is not None and abs(tx - pl.cx) > FP // 6:
                 move = sign(tx - pl.cx)
+                self.goal = tx
         threat = self._threat()
         if threat is not None:                           # out from under it
+            self.goal = None
             move = self._way_out(threat[0])
             if (move < 0 and pl.x <= 0) or (move > 0 and pl.x >= (st.W - 1) * FP):
                 move = -move
         elif move and self._threat(pl.cx + move * FP * 3 // 4) is not None:
             move = 0                                     # not into it either: it waits
+            self.goal = None
         self.last = (move, fire)
         return self.last
 
@@ -1546,6 +1739,9 @@ class View:
                 for c in range(st.grid[0]):
                     x, y = x0 + (gc + c) * sx, top + (gr + r) * sy
                     out.append((x, y // 2, x + sx, max(y // 2 + 1, (y + sy + 1) // 2), "slot:%d:%d" % (c, r)))
+        elif st.direct:
+            third = max(1, cols // 3)
+            out += [(0, 0, third, rows, "left"), (cols - third, 0, cols, rows, "right"), (third, 0, cols - third, rows, "space")]
         elif st.side == "send":
             for c, u in st.exposed().items():
                 x = x0 + u.x * sx // FP
@@ -1642,8 +1838,10 @@ class View:
             on, off = ("●", "○") if unicode else ("#", "-")
             parts += [("CMD ", "dim"), (on * st.command + off * max(0, most - st.command), "prompt"),
                       ("  %s %d/%d" % (down, st.landed, st.land_need), "good" if st.landed else "info"),
-                      ("  UNITS %d" % sum(1 for u in st.units if u.alive), "text"),
-                      ("  TARGET " if not short else " ", "dim"), (heart * max(0, p.lives), "hurt"),
+                      ("  UNITS %d" % sum(1 for u in st.units if u.alive), "text")]
+            if st.direct:
+                parts.append(("  GUNS %d" % len(st.guns()), "ammo"))
+            parts += [("  TARGET " if not short else " ", "dim"), (heart * max(0, p.lives), "hurt"),
                       (" " + self._heat(unicode, 6 if not short else 4), "hurt" if p.locked else "ammo")]
         return parts
 
@@ -1698,6 +1896,11 @@ def help_line(stage, unicode=True, menu=False):
     if stage.phase == "draft":
         return ("%s%s move  SPACE set  Z take  1-%d kind  R row  C clear  ENTER launch  %s"
                 % ("↑↓" if unicode else "^v", lr, len(stage.roster), end))
+    if stage.direct:
+        on = ("↑" if unicode else "^") if stage.flip else ("↓" if unicode else "v")
+        return "%s move  SPACE fire  %s %s(%d)  3 %s(%d)  4 %s(%d)  %s" % (
+            lr, on, signal_label(stage, "drop"), stage.signals["drop"]["cost"], stage.signals["volley"]["label"],
+            stage.signals["volley"]["cost"], stage.signals["break"]["label"], stage.signals["break"]["cost"], end)
     if stage.side == "send":
         sig = "  ".join("%s %s(%d)" % (s["key"], signal_label(stage, k), s["cost"]) for k, s in stage.signals.items())
         return "%s leader  SPACE fire  %s  %s" % (lr, sig, end)
@@ -1706,6 +1909,15 @@ def help_line(stage, unicode=True, menu=False):
 
 def help_lines(stage):
     """The keys a line each, ``(keys, what they do)``, for the menu's page of them."""
+    if stage.direct:
+        return [("Arrows", "Draft: move the cursor"), ("Space, Z", "Draft: set down, take back"),
+                ("1-9, Tab", "Draft: the kind"), ("R, C", "Draft: fill the row, clear"), ("Enter", "Launch"),
+                ("Lt / Rt", "Move the formation: a tap is a step, held it slides"),
+                ("Space", "Fire: the gun that is ready nearest over the platform"),
+                ("Dn / Up", "%s: it comes on a rank (%d command)" % (signal_label(stage, "drop"), stage.signals["drop"]["cost"])),
+                ("3", "Volley: every gun fires (%d command)" % stage.signals["volley"]["cost"]),
+                ("4", "Break: the gun next to fire goes rogue (%d command)" % stage.signals["break"]["cost"]),
+                ("V", "The picture: pixels, dots, letters")]
     if stage.side == "send":
         out = [("Arrows", "Draft: move the cursor"), ("Space, Z", "Draft: set down, take back"),
                ("1-9, Tab", "Draft: the kind"), ("R, C", "Draft: fill the row, clear"), ("Enter", "Launch"),
@@ -1818,6 +2030,9 @@ class Runner:
                     for name, s in st.signals.items():
                         word = "%s %s(%d)" % (s["key"], signal_label(st, name), s["cost"])
                         at = line.find(word)
+                        if at < 0 and name == "drop":    # led by hand it is an arrow's, not a digit's
+                            word = "%s(%d)" % (signal_label(st, name), s["cost"])
+                            at = line.find(word)
                         if at >= 0:
                             hits.append((at, 1 + vh, at + len(word), H, "sig:" + name))
                 pointer.hits = hits
@@ -2081,6 +2296,7 @@ def play_menu(game, scene, keys=None, clock=None):
             if m is None:
                 game.say("There is no menu called '%s'." % name, "error")
                 break
+            tell_states(game, m)
             if not framed(game) and keys is None:
                 got = menus.show(game.ui, m)
                 if got is None:
@@ -2117,18 +2333,56 @@ def play_menu(game, scene, keys=None, clock=None):
     return got
 
 
-def play_scene(game, scene):
-    """Play the wave of a CLIo scene, then go on with the story: the scene's (or the wave's) effects for a
-    win or a loss; a loss with none ends the game."""
-    from . import conditions
+def progress(world, cid):
+    """Where the player is in a campaign: ``{"at": steps passed, "done": times it was finished}``."""
+    return world.vars.setdefault("campaigns", {}).setdefault(cid, {"at": 0, "done": 0})
+
+
+def tell_states(game, menu):
+    """What a menu's items say beside their names, where they say nothing themselves: one that goes to a
+    campaign's scene, how far the player is in it; one that goes to a wave's, the best score there."""
+    data, w = game.data, game.world
+    scenes = getattr(data, "scenes", None) or {}
+    camps = getattr(data, "campaigns", None) or {}
+
+    def walk(items):
+        for item in items or []:
+            walk(getattr(item, "items", None))
+            if getattr(item, "state", None):
+                continue
+            for e in getattr(item, "effects", None) or []:
+                sc = scenes.get(e.get("goto")) if isinstance(e, dict) else None
+                if not sc:
+                    continue
+                if sc.get("campaign") in camps:
+                    camp = camps[sc["campaign"]]
+                    n, at = len(steps_of(camp)), progress(w, sc["campaign"])
+                    unit = str(camp.get("unit") or "step")
+                    if at["at"] == 0 and at["done"]:
+                        item.state, item.tone = "passed", "good"
+                    else:
+                        item.state, item.tone = "%s %d of %d" % (unit, min(n, at["at"] + 1), n), "warn"
+                elif sc.get("wave"):
+                    best = (w.vars.get("wave_best") or {}).get(sc["wave"])
+                    if best is not None:
+                        item.state, item.tone = "best %d" % best, "good"
+    walk(getattr(menu, "items", None))
+    return menu
+
+
+def run_wave(game, sid, spec=None):
+    """Play one wave of the game on its terminal (a picture, or typed lines) and keep what came of it in
+    the world: ``vars["waves"][sid]``, the best score, the flag ``<sid>_won``. The stage, as it ended.
+    ``spec``: the wave written out (a campaign's step), in place of the game's wave of that name."""
     w, term, settings = game.world, game.term, game.settings
-    sid = scene.get("wave")
-    spec = spec_of(game.data, sid) or {}
-    before = (w.vars.get("waves") or {}).get(spec.get("formation_of")) or {}       # a draft the player made
-    stage = make(game.data, sid, view=player_view(w, spec.get("side", "hold")), formation=before.get("draft"))
-    if spec.get("music"):
+    whole = spec_of(game.data, spec if spec is not None else sid) or {}
+    before = (w.vars.get("waves") or {}).get(whole.get("formation_of")) or {}       # a draft the player made
+    side = whole.get("side", "hold")
+    stage = make(game.data, spec if spec is not None else sid, view=player_view(w, side),
+                 formation=before.get("draft"), lead=player_lead(w), name=sid)
+    if whole.get("music"):
         try:
-            game.audio.music(spec["music"])
+            game.audio.music(whole["music"])
         except Exception:
             pass
     if framed(game):
@@ -2142,12 +2396,23 @@ def play_scene(game, scene):
                     return None
                 raise
         play_text(stage, term.line, read)
-    outcome = stage.result
     w.vars.setdefault("waves", {})[sid] = stage.stats()
-    best = w.vars.setdefault("wave_best", {})
-    if outcome == "won":
+    if stage.result == "won":
+        best = w.vars.setdefault("wave_best", {})
         w.flags["%s_won" % sid] = True
         best[sid] = max(best.get(sid, 0), stage.score)
+    return stage
+
+
+def play_scene(game, scene):
+    """Play the wave of a CLIo scene, then go on with the story: the scene's (or the wave's) effects for a
+    win or a loss; a loss with none ends the game."""
+    from . import conditions
+    sid = scene.get("wave")
+    spec = spec_of(game.data, sid) or {}
+    stage = run_wave(game, sid)
+    outcome = stage.result
+    if outcome == "won":
         effects = scene.get("on_wave_won") or spec.get("on_won")
         if effects:
             conditions.run(effects, game)
@@ -2165,6 +2430,55 @@ def play_scene(game, scene):
             conditions.run(effects, game)
         else:
             game.over = "quit"
+    if not game.over:
+        game.resume_music()
+    return outcome
+
+
+def play_campaign(game, scene):
+    """A scene that is a campaign (``"campaign": name``, of ``campaigns.json``): its steps in order, each a
+    wave with words of its own, from the one the player has not passed yet. A step won goes on to the next
+    (after its ``won`` words and ``on_won`` effects); the last one won ends it: the campaign's ``on_done``
+    (or the scene's ``on_campaign_done``), and it can be taken again from the start. A step lost or left
+    says its ``lost`` words and runs the scene's ``on_campaign_left`` (none: the game ends)."""
+    from . import conditions
+    cid, w, sid = scene.get("campaign"), game.world, game.world.scene_id
+    camp = (getattr(game.data, "campaigns", None) or {}).get(cid) or {}
+    steps = steps_of(camp)
+    at = progress(w, cid)
+    outcome = None
+    while steps and not game.over and w.scene_id == sid:
+        if at["at"] >= len(steps):
+            at["at"] = 0
+        step = steps[at["at"]]
+        stage = run_wave(game, step["id"], step_wave(step))
+        outcome = stage.result
+        if outcome != "won":
+            if outcome == "lost" and step.get("lost"):
+                game.say(str(step["lost"]), "warning")
+            if step.get("on_lost") and outcome == "lost":
+                conditions.run(step["on_lost"], game)
+            effects = scene.get("on_campaign_left") or camp.get("on_left")
+            if effects:
+                conditions.run(effects, game)
+            elif not game.over and w.scene_id == sid:
+                game.over = "quit"
+            break
+        at["at"] += 1
+        if step.get("won"):
+            game.say(str(step["won"]), "success")
+        if step.get("on_won"):
+            conditions.run(step["on_won"], game)
+        if at["at"] >= len(steps):
+            at["at"], at["done"] = 0, at["done"] + 1
+            w.flags["%s_done" % cid] = True
+            effects = scene.get("on_campaign_done") or camp.get("on_done")
+            if effects:
+                conditions.run(effects, game)
+            elif not game.over and w.scene_id == sid:
+                game.say("%s: done." % (camp.get("name") or cid), "success")
+                game.over = "win"
+            break
     if not game.over:
         game.resume_music()
     return outcome
@@ -2234,8 +2548,25 @@ def problems(data):
             out.append("%s: view tint should be one of %s, or #rrggbb" % (where, ", ".join(TINTS)))
 
     view_problems("game.json invaders", cfg.get("view"))
-    for sid, raw_spec in waves.items():
-        where = "wave '%s'" % sid
+    for name, v in (cfg.get("view_when") or {}).items():
+        if name not in MOMENTS:
+            out.append("game.json invaders: view_when '%s' is not one of %s" % (name, ", ".join(MOMENTS)))
+        view_problems("game.json invaders", v)
+    camps = getattr(data, "campaigns", None) or {}
+    todo = [("wave '%s'" % sid, raw_spec, sid, set(waves)) for sid, raw_spec in waves.items()]
+    for cid, camp in camps.items():
+        if not isinstance(camp, dict) or not isinstance(camp.get("steps"), list) or not camp["steps"]:
+            out.append("campaign '%s' should have steps" % cid)
+            continue
+        ids = [st["id"] for st in steps_of(camp)]
+        if len(set(ids)) != len(ids):
+            out.append("campaign '%s': two of its steps have the same id" % cid)
+        for st in steps_of(camp):
+            if st.get("wave") is not None and st["wave"] not in waves:
+                out.append("campaign '%s', step '%s': unknown wave '%s'" % (cid, st["id"], st["wave"]))
+                continue
+            todo.append(("campaign '%s', step '%s'" % (cid, st["id"]), step_wave(st), step_wave(st), set(waves) | set(ids)))
+    for where, raw_spec, sid, filed in todo:
         if not isinstance(raw_spec, dict):
             out.append("%s should be an object" % where)
             continue
@@ -2243,7 +2574,26 @@ def problems(data):
             out.append("%s: it is as '%s', which is not a wave" % (where, raw_spec["as"]))
         spec = spec_of(data, sid)
         view_problems(where, spec.get("view"))
-        if spec.get("formation_of") is not None and spec["formation_of"] not in waves:
+        for name, v in (spec.get("view_when") or {}).items():
+            if name not in MOMENTS:
+                out.append("%s: view_when '%s' is not one of %s" % (where, name, ", ".join(MOMENTS)))
+            view_problems(where, v)
+        if spec.get("lead") is not None and spec["lead"] not in LEADS:
+            out.append("%s: lead should be one of %s" % (where, ", ".join(LEADS)))
+        if spec.get("direct") is not None and not isinstance(spec["direct"], dict):
+            out.append("%s: direct should be an object (what the wave has of its own, led by hand)" % where)
+        if spec.get("events") is not None and not isinstance(spec["events"], list):
+            out.append("%s: events should be a list" % where)
+        for e in spec.get("events") or [] if isinstance(spec.get("events"), list) else []:
+            when = e.get("when") if isinstance(e, dict) else None
+            if not isinstance(when, dict) or not when:
+                out.append("%s: an event needs a when (%s)" % (where, ", ".join(WHENS)))
+                continue
+            for k, v in when.items():
+                if k not in WHENS or not _num(v):
+                    out.append("%s: an event's when '%s' should be a number, of %s" % (where, k, ", ".join(WHENS)))
+            view_problems(where, e.get("view"))
+        if spec.get("formation_of") is not None and spec["formation_of"] not in filed:
             out.append("%s: formation_of '%s', which is not a wave" % (where, spec["formation_of"]))
         if spec.get("side") is not None and spec["side"] not in SIDES:
             out.append("%s: side should be hold or send" % where)
@@ -2303,6 +2653,8 @@ def problems(data):
     for sid, sc in (getattr(data, "scenes", None) or {}).items():
         if sc.get("wave") and sc["wave"] not in waves:
             out.append("scene '%s': unknown wave '%s'" % (sid, sc["wave"]))
+        if sc.get("campaign") and sc["campaign"] not in camps:
+            out.append("scene '%s': unknown campaign '%s'" % (sid, sc["campaign"]))
         wm = sc.get("wave_menu")
         if wm:
             wm = wm if isinstance(wm, dict) else {"menu": wm}

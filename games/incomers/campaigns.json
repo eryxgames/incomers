@@ -1,0 +1,68 @@
+{
+ "recruit": {
+  "name": "Recruit set",
+  "unit": "set",
+  "steps": [
+   {
+    "id": "set1",
+    "wave": "p1",
+    "name": "SET 1: Advance",
+    "view": {
+     "flip": true
+    },
+    "intro": [
+     "Recruit set 1. You lead a pacifying column on to a platform that is firing on it.",
+     "Yours are at the foot of the screen. Spend the requisition, then take them through.",
+     "Three through, or the platform silenced."
+    ],
+    "won": "Set 1 passed. The column is through.",
+    "lost": "Set 1 failed. Survival is optional; the set is not."
+   },
+   {
+    "id": "set2",
+    "wave": "p2",
+    "name": "SET 2: Marksman",
+    "view": {
+     "flip": true
+    },
+    "intro": [
+     "Recruit set 2. This platform picks off whatever cost you most.",
+     "The formation you send now is kept on file."
+    ],
+    "events": [
+     {
+      "when": {
+       "landed": 1
+      },
+      "view": {
+       "flip": false,
+       "tint": "amber"
+      },
+      "say": "FEED CORRECTED. Please remain in formation.",
+      "sound": "overheat"
+     }
+    ],
+    "won": "Set 2 passed. Formation filed.",
+    "lost": "Set 2 failed. The set resets."
+   },
+   {
+    "id": "set3",
+    "wave": "h2",
+    "name": "SET 3: Defence drill",
+    "formation_of": "set2",
+    "view": {
+     "flip": false,
+     "tint": "amber",
+     "scan": true
+    },
+    "intro": [
+     "Recruit set 3. A defence drill: hold the platform.",
+     "The formation is on file. You have seen it before, from behind.",
+     "Not an invasion."
+    ],
+    "won": "Set 3 passed. You held against your own formation. Enjoy the simulation.",
+    "lost": "Set 3 failed. They were yours, and they are through."
+   }
+  ]
+ }
+}

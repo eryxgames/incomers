@@ -600,6 +600,207 @@ class MenuSceneTests(unittest.TestCase):
             self.assertEqual(len(asked) >= 4, live, (live, len(asked)))
 
 
+class DirectTests(unittest.TestCase):
+    def led(self, rows=("fff", "fff"), **more):
+        st = Stage(dict({"side": "send", "budget": 30, "grid": [6, 3], "roster": ["grunt", "shield", "gun", "marker"],
+                         "profile": {"aim": "near", "calm": 0}, "kinds": KINDS, "lead": "direct",
+                         "formation": list(rows)}, **more))
+        st.paused = None
+        press(st, "enter")
+        return st
+
+    def test_the_arrows_move_the_whole_formation_and_it_stops_at_the_edges(self):
+        st = self.led()
+        self.assertTrue(st.direct)
+        x = st.ox
+        press(st, "right")
+        self.assertEqual(st.ox, x + st.step_x)
+        self.assertEqual({u.x - u.c * FP for u in st.units}, {st.ox})
+        for _ in range(40):
+            press(st, "left")
+        self.assertEqual(min(u.x for u in st.units), 0)
+        hold(st, ("right",), st.hold_after + 30)         # held, it slides
+        self.assertGreater(st.ox, 3 * FP)
+
+    def test_it_comes_on_a_little_a_beat_and_never_sideways_by_itself(self):
+        st = self.led()
+        x, y = st.ox, st.oy
+        while st.beats < 5:
+            wait(st)
+        self.assertEqual((st.ox, st.oy), (x, y + 5 * st.advance_y))
+        st.command = 2
+        press(st, "down")
+        self.assertEqual((st.oy, st.command), (y + 5 * st.advance_y + st.drop_y, 0))
+        self.assertFalse(st.signal("shift"))             # there is no turning round, by hand
+
+    def test_space_fires_the_ready_gun_nearest_the_platform_and_nobody_fires_unasked(self):
+        st = self.led()
+        wait(st, 100)
+        self.assertEqual([s for s in st.shots if s.owner == "invader"], [])
+        st.plat.x = st.plat.target = unit_at(st, 2, 1).x
+        st.pilot = Pilot(st, {"aim": "near", "calm": 0, "think": 10 ** 6})
+        self.assertEqual((st.gun().c, len(st.guns())), (2, 3))
+        press(st, "space")
+        shots = [s for s in st.shots if s.owner == "invader"]
+        self.assertEqual([s.x for s in shots], [unit_at(st, 2, 1).cx])
+        self.assertEqual(len(st.guns()), 2)              # that one is loading
+        press(st, "space")
+        self.assertEqual(len(st.shots), 1)               # and the formation's guns keep a pace
+        wait(st, st.gun_gap)
+        press(st, "space")
+        self.assertEqual(len([s for s in st.shots if s.owner == "invader"]), 2)
+        self.assertIn("GUNS ", "".join(t for t, _ in View(st).hud()))
+        self.assertIn("SPACE fire", invaders.help_line(st))
+        self.assertNotIn("Shift", invaders.help_line(st))
+
+    def test_beside_a_marker_a_gun_is_ready_sooner(self):
+        def ready(rows):
+            st = self.led(rows)
+            u = next(u for u in st.units if u.kind == "gun")
+            st._fire(u)
+            n = 0
+            while u.cool:
+                wait(st)
+                n += 1
+            return n
+        self.assertLess(ready(["mf"]), ready(["gf"]))
+
+    def test_a_wave_has_things_of_its_own_led_by_hand(self):
+        spec = {"side": "send", "budget": 10, "land": 3, "rules": {"drop": 0.5}, "kinds": KINDS,
+                "direct": {"budget": 14, "rules": {"advance": 0.1}}}
+        self.assertEqual(invaders.make(None, spec).budget, 10)
+        st = invaders.make(None, spec, lead="direct")
+        self.assertEqual((st.budget, st.direct, st.advance_y, st.drop_y), (14, True, int(round(0.1 * FP)), HALF))
+        self.assertEqual(invaders.make(None, dict(spec, lead="direct"), lead="orders").budget, 10)
+
+    def test_the_players_choice_of_lead(self):
+        class World:
+            vars = {"wave_lead": "direct"}
+        self.assertEqual(invaders.player_lead(World), "direct")
+        World.vars = {"wave_lead": "auto"}
+        self.assertIsNone(invaders.player_lead(World))
+
+
+class EventTests(unittest.TestCase):
+    def test_an_event_changes_the_view_and_says_a_line_once(self):
+        st = stage(["gg", "gg"], view={"flip": True},
+                   events=[{"when": {"beat": 2}, "view": {"flip": False, "tint": "amber"}, "say": "FEED CORRECTED.",
+                            "sound": "alarm"},
+                           {"when": {"kills": 1, "left": 3}, "say": "One."}])
+        self.assertTrue(st.flip)
+        while st.beats < 2:
+            wait(st)
+        self.assertEqual((st.flip, st.view["tint"], st.note[0]), (False, "amber", "FEED CORRECTED."))
+        self.assertIn("alarm", st.events)
+        st.look({"style": "dots"})                       # the player's choice lies over it, and it stays
+        self.assertEqual((st.flip, st.view["style"]), (False, "dots"))
+        st._hit_unit(st.units[0], 1)
+        wait(st)
+        self.assertEqual(st.note[0], "One.")
+        self.assertEqual(st.happened, {0, 1})
+
+    def test_a_view_for_as_long_as_the_gun_is_locked(self):
+        st = stage(["gg"], view_when={"locked": {"tint": "red"}, "jammed": {"scan": True}})
+        st.plat.x = st.plat.target = 0
+        self.assertIsNone(st.view["tint"])
+        st.plat.heat, st.plat.locked = st.pv["limit"], True
+        wait(st)
+        self.assertEqual(st.view["tint"], "red")
+        st.plat.heat, st.plat.locked = 0, False
+        wait(st)
+        self.assertIsNone(st.view["tint"])
+        st = stage(["jg"], view_when={"jammed": {"scan": True}})
+        wait(st)
+        self.assertTrue(st.view["scan"])
+
+    def test_a_pilot_stops_where_it_meant_to(self):
+        st = stage(["gg"], field=[9, 8], rules={"beat": [50, 50]})
+        st.plat.x = st.plat.target = 0
+        pilot = Pilot(st, dict(invaders.PROFILES["sniper"], calm=100))
+        for _ in range(200):
+            st.fly(pilot)
+            if st.kills:
+                break
+        self.assertGreater(st.kills, 0)                  # (it used to walk to and fro past them)
+
+
+class CampaignTests(unittest.TestCase):
+    def game(self, lines):
+        from helpers import Session
+        s = Session("templates/station", lines)
+        g = s.game
+        g.data.waves = {"easy": {"formation": ["gg"], "field": [5, 6], "kinds": KINDS, "name": "Easy"},
+                        "send": {"side": "send", "budget": 6, "grid": [3, 2], "formation": ["ggg"], "kinds": KINDS, "field": [5, 7],
+                                 "profile": {"aim": "near", "calm": 0}, "land": 1, "rules": {"drop": 2}}}
+        g.data.campaigns = {"c": {"name": "Camp", "unit": "set", "steps": [
+            {"id": "one", "wave": "send", "name": "First", "intro": ["Go."], "won": "One passed.", "lost": "One failed.",
+             "view": {"flip": True}},
+            {"id": "two", "wave": "easy", "name": "Second", "formation_of": "one", "won": "Two passed.",
+             "on_won": [{"set": "two_fx"}]}]}}
+        s.start()
+        return s, g
+
+    def test_steps_are_waves_with_words_of_their_own(self):
+        _s, g = self.game([])
+        steps = invaders.steps_of(g.data.campaigns["c"])
+        self.assertEqual([st["id"] for st in steps], ["one", "two"])
+        st = invaders.make(g.data, invaders.step_wave(steps[0]), name="one")
+        self.assertEqual((st.id, st.name, st.side, st.budget, st.flip), ("one", "First", "send", 6, True))
+        self.assertEqual(invaders.steps_of({"steps": ["easy", {"wave": "easy"}]})[1]["id"], "2")
+        self.assertEqual(invaders.problems(g.data), [])
+        g.data.campaigns["bad"] = {"steps": [{"id": "a", "wave": "nope"}, {"id": "a", "wave": "easy", "formation_of": "zz",
+                                                                         "events": [{"when": {"moon": 1}}], "lead": "wish"}]}
+        g.data.scenes["s"] = {"campaign": "nope"}
+        text = "\n".join(invaders.problems(g.data))
+        for part in ("two of its steps have the same id", "step 'a': unknown wave 'nope'", "formation_of 'zz'",
+                     "an event's when 'moon'", "lead should be one of", "scene 's': unknown campaign 'nope'"):
+            self.assertIn(part, text)
+
+    def test_it_is_played_from_where_the_player_is_and_ends(self):
+        # set one: launch the draft as it is and wait for it to land; set two: shoot the two that come (the draft filed)
+        s, g = self.game(["launch", "wait 300", "wait 300", "wait 300", "quit"])
+        scene = {"campaign": "c", "on_campaign_left": [{"set": "left"}], "on_campaign_done": [{"set": "done"}]}
+        invaders.play_campaign(g, scene)
+        at = invaders.progress(g.world, "c")
+        self.assertEqual(at["at"], 1)                    # one passed; two was left
+        self.assertTrue(g.world.flags.get("one_won"))
+        self.assertTrue(g.world.flags.get("left"))
+        self.assertEqual(g.world.vars["waves"]["one"]["draft"], ["ggg"])
+        self.assertIn("One passed.", s.text)
+        self.assertIn("Second", s.text)                  # it went straight on
+        two = invaders.make(g.data, invaders.step_wave(invaders.steps_of(g.data.campaigns["c"])[1]), name="two",
+                            formation=g.world.vars["waves"]["one"]["draft"])
+        self.assertEqual(len(two.units), 3)              # what was sent comes back
+        menu = __import__("engine.menu", fromlist=["x"]).Menu(title="M", items=[
+            __import__("engine.menu", fromlist=["x"]).Item(label="Story", effects=[{"goto": "st"}]),
+            __import__("engine.menu", fromlist=["x"]).Item(label="Easy", effects=[{"goto": "ez"}])])
+        g.data.scenes["st"] = {"campaign": "c"}
+        g.data.scenes["ez"] = {"wave": "easy"}
+        g.world.vars.setdefault("wave_best", {})["easy"] = 120
+        invaders.tell_states(g, menu)
+        self.assertEqual([(i.state, i.tone) for i in menu.items], [("set 2 of 2", "warn"), ("best 120", "good")])
+        # the rest of it: won by a pilot's hands
+        import engine.invaders as iv
+        real = iv.run_wave
+
+        def flown(game, sid, spec=None):
+            st = iv.make(game.data, spec if spec is not None else sid, name=sid)
+            iv.autoplay(st, "ace", game.data)
+            game.world.flags["%s_won" % sid] = st.result == "won"
+            return st
+        iv.run_wave = flown
+        try:
+            self.assertEqual(invaders.play_campaign(g, scene), "won")
+        finally:
+            iv.run_wave = real
+        self.assertEqual((at["at"], at["done"]), (0, 1))
+        self.assertTrue(g.world.flags.get("done") and g.world.flags.get("two_fx") and g.world.flags.get("c_done"))
+        invaders.tell_states(g, menu)
+        self.assertEqual(menu.items[0].state, "set 2 of 2")      # (said once: it keeps what it has)
+        fresh = type(menu)(title="M", items=[type(menu.items[0])(label="Story", effects=[{"goto": "st"}])])
+        self.assertEqual(invaders.tell_states(g, fresh).items[0].state, "passed")
+
+
 def invaders_pointer():
     from engine.realtime import Pointer
     return Pointer()

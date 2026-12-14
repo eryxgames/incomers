@@ -217,84 +217,17 @@
   ]
  },
  {
-  "id": "st1",
-  "name": "STORY 1: Advance",
-  "description": "The module loads.",
-  "wave": "st1",
+  "id": "story",
+  "name": "Recruit set",
+  "description": "The set loads.",
+  "campaign": "recruit",
   "exits": [],
-  "on_wave_won": [
-   {
-    "say": "Set 1 passed. The column is through."
-   },
-   {
-    "goto": "st2"
-   }
-  ],
-  "on_wave_lost": [
-   {
-    "say": "Set 1 failed. Survival is optional; the set is not."
-   },
+  "on_campaign_done": [
    {
     "goto": "console"
    }
   ],
-  "on_wave_quit": [
-   {
-    "goto": "console"
-   }
-  ]
- },
- {
-  "id": "st2",
-  "name": "STORY 2: Marksman",
-  "description": "The module loads.",
-  "wave": "st2",
-  "exits": [],
-  "on_wave_won": [
-   {
-    "say": "Set 2 passed. Formation filed."
-   },
-   {
-    "goto": "st3"
-   }
-  ],
-  "on_wave_lost": [
-   {
-    "say": "Set 2 failed. The set resets."
-   },
-   {
-    "goto": "console"
-   }
-  ],
-  "on_wave_quit": [
-   {
-    "goto": "console"
-   }
-  ]
- },
- {
-  "id": "st3",
-  "name": "STORY 3: Defence drill",
-  "description": "The module loads.",
-  "wave": "st3",
-  "exits": [],
-  "on_wave_won": [
-   {
-    "say": "Set 3 passed. You held against your own formation. Enjoy the simulation."
-   },
-   {
-    "goto": "console"
-   }
-  ],
-  "on_wave_lost": [
-   {
-    "say": "Set 3 failed. They were yours, and they are down."
-   },
-   {
-    "goto": "console"
-   }
-  ],
-  "on_wave_quit": [
+  "on_campaign_left": [
    {
     "goto": "console"
    }

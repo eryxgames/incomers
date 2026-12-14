@@ -1,0 +1,82 @@
+# Release: push a tag like v0.3.0 and this workflow (as CLIo's own does for the engine)
+#   1. checks the tag matches "version" in games/incomers/game.json and that CHANGELOG.md has a
+#      "## 0.3.0" section (a date after the number is fine),
+#   2. puts the game together with CLIo (tools/build.py: the pinned commit, with waves in it) and
+#      runs the wave engine's tests and the game's,
+#   3. makes a GitHub release with that section as its notes, the game with its engine as a zip
+#      and the web upload,
+#   4. pushes both to itch.io with butler (if the BUTLER_API_KEY secret is set).
+#
+# itch.io channels: "win-linux-mac" (the game and its engine; pure Python 3.8+, standard library
+# only: unpack, python incomers.py) and "html5" (the game in the browser, on CLIo's play page; tick
+# "This file will be played in the browser" on that upload once, and "SharedArrayBuffer support"
+# in the embed options: playing needs it).
+#
+# Before the first release: make the project on itch.io (kind: HTML), set ITCH_PROJECT below to
+# its "user/game", and add the repository secret BUTLER_API_KEY (itch.io -> Settings -> API keys,
+# the key whose source is wharf). Without the secret the itch.io step is skipped.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:        # by hand, from the Actions tab: builds and tests, releases nothing
+
+permissions:
+  contents: write
+
+env:
+  ITCH_PROJECT: eryxgames/incomers
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Tag matches the game's version and the changelog
+        run: |
+          game=$(python3 tools/build.py --version)
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then version="${GITHUB_REF_NAME#v}"; else version="$game"; fi
+          echo "tag $version, game $game"
+          test "$version" = "$game"
+          awk -v v="$version" '$1=="##" && $2==v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no '## $version' section"; exit 1; }
+          python3 .github/unwrap.py notes.md
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build with CLIo, and test
+        run: python3 tools/build.py --test
+      - name: Pack
+        run: |
+          python3 tools/build.py --zip "incomers-$VERSION.zip" --web "incomers-$VERSION-html5.zip"
+          mkdir -p pack && unzip -q "incomers-$VERSION.zip" -d pack
+      - name: GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "incomers-$VERSION.zip" "incomers-$VERSION-html5.zip" \
+            --title "INCOMERS $VERSION" --notes-file notes.md --prerelease="$(case "$VERSION" in 0.*) echo true;; *) echo false;; esac)"
+      - name: Push to itch.io
+        if: github.ref_type == 'tag'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then echo "No BUTLER_API_KEY secret: skipping itch.io"; exit 0; fi
+          curl -fsSL --retry 5 -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          ./butler/butler -V
+          ./butler/butler push pack/incomers "$ITCH_PROJECT:win-linux-mac" --userversion "$VERSION"
+          ./butler/butler push "incomers-$VERSION-html5.zip" "$ITCH_PROJECT:html5" --userversion "$VERSION"
+          # what itch.io made of them (a build that is still processing, or failed there, is said here)
+          ./butler/butler status "$ITCH_PROJECT:win-linux-mac" || true
+          ./butler/butler status "$ITCH_PROJECT:html5" || true
+      - name: Keep the zips (a run by hand)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: incomers-${{ env.VERSION }}
+          path: incomers-*.zip

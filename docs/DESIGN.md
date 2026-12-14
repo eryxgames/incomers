@@ -1,4 +1,4 @@
-# INCOMERS: design notes (prototype 0.2.0)
+# INCOMERS: design notes (prototype 0.3.0)
 
 ## The frame
 
@@ -54,10 +54,42 @@ Won by three down, or the platform gone. The score is what was not spent, and th
 | Sniper | Goes for the costliest it can see, steps out of the way of shots | Has no eyes for a rogue: nothing costly to shoot at, leaders broken off over it |
 | Camper | Holds the left of the field | Leaves the far side alone: turn before its reach, and come down |
 
+## PACIFY by hand (0.3.0, a trial)
+
+The other way to lead: you are the formation as in HOLD you are the platform.
+
+| | |
+| --- | --- |
+| Move | Left / Right step the whole formation half a slot (held: it slides). It never moves sideways by itself. |
+| Come on | A little every beat by itself (0.03 of a slot; more in the later modules). Down or Up is the Drop order, for command. |
+| Fire | Space fires **the ready gun nearest over the platform**; the mark under a column says whose shot is next. A gun then loads for a third of its `fire`; the formation as a whole fires at most every 0.45 s. Nobody fires unasked. |
+| Slip | The columns have gaps. A shot coming up at the middle of a column goes between two if you step aside in time. |
+| Orders | Volley and Break stay. Shift is gone: turning is yours. |
+
+Why that fire rule: it makes position the aim. You point by moving, as the platform does, and the answer to "who
+fires" is always visible. Three others were weighed and can be tried in data later:
+
+- **A cursor that sweeps** the lowest rank on the beat, Space fires where it is: a game of timing, harder to read on
+  a phone.
+- **Round robin**, left to right: a rhythm of its own, but the shot is rarely where you want it.
+- **Two fire keys**, the left half and the right: more control, more keys than a phone has room for.
+
+What the simulation says: a formation nobody moves is shot away in every module; with a scripted player that slips
+and fires, module 1 is won at once (so its platform has five lives by hand), modules 2 and 3 take 30 to 55 seconds
+and a broad cheap formation. Whether it is fun is for hands to say: the slip is the part to watch, at 10 slots a
+second a shot gives a quarter of a second to answer it.
+
+## The story as data (0.3.0)
+
+`campaigns.json`: sets in order. A set names the module it is and says only what is different: a name, an intro, a
+view, events, whose draft comes back. `events` are `when` (beats, seconds, landed, kills, left, lives) and what then
+(a view laid over the picture, a line, a sound): the feed "corrected" in set 2 is one. A longer arc is more sets and
+more campaigns in that file; branches would be a campaign's `on_done` going to a scene that offers the next ones.
+
 ## Modes, and the table turned (0.2.0)
 
 - **Simulator**: the six modules, free.
-- **Story**: three recruit sets. Sets 1 and 2 are PACIFY 1 and 2 with `flip`: the field is drawn the other way up,
+- **Story**: three recruit sets (now `campaigns.json`). Sets 1 and 2 are PACIFY 1 and 2 with `flip`: the field is drawn the other way up,
   so the player's formation is at the foot of the screen and advances, as the heroes of any shooter do. The rules
   and the keys are the same; only the picture and three words change (Advance, THROUGH, the draft's cursor). Set 3
   is a "defence drill": HOLD, the right way up, on an amber tube, against the formation the player filed in set 2.
@@ -105,5 +137,6 @@ with aimed fire, one in seven for P2 and one in four for P3. Hands on keys will 
 - A turret platform that aims by angle.
 - Progress between modules (unlocks, grades, a table of records), and the simulation leaking in late PACIFY.
 - More of the story than its three sets.
-- An LED view, and views switched by what happens in a wave.
+- An LED view.
+- A table of records beyond the best score beside each module.
 - Tuning by people.

@@ -23,12 +23,14 @@ HOLD = ("h1", "h2", "h3")
 SEND = ("p1", "p2", "p3")
 
 
-def led(data, wave, draft, leader):
-    """A wave sent with ``draft`` (ranks of letters) and led by ``leader(stage) -> keys pressed this tick``."""
-    st = make(data, wave)
+def led(data, wave, draft, leader, lead=None):
+    """A wave sent with ``draft`` (ranks of letters; None: as it comes) and led by ``leader(stage) -> keys pressed
+    this tick``. ``lead``: ``direct`` to lead it by hand."""
+    st = make(data, wave, lead=lead)
     st.paused = None
-    st.draft = {}
-    for r, row in enumerate(draft):
+    if draft is not None:
+        st.draft = {}
+    for r, row in enumerate(draft or []):
         for c, ch in enumerate(row):
             if ch in st.legend:
                 assert st.place(c, r, st.legend[ch], quiet=True), (wave, draft, c, r)
@@ -67,15 +69,28 @@ def kept_away(st):
     return ["2"] if st.command >= 3 else []
 
 
-def broken_off(st):
-    """Lead from the column nearest the platform, and break the leader off when it is nearly over it."""
-    p, low = st.plat, st.exposed()
-    if not low:
+def by_hand(st):
+    """Led by hand: a step aside when a shot is about to hit the middle of a column (it then goes between two),
+    and a shot from the nearest gun when the platform is under it."""
+    formed, low = st.formed(), st.exposed()
+    if not formed:
         return []
-    best = min(low, key=lambda c: abs(low[c].cx - p.cx))
-    if best != st.lead:
-        return ["right" if best > st.lead else "left"]
-    return ["4"] if st.command >= 1 and abs(low[best].cx - p.cx) < FP * 2 else []
+    for sh in st.shots:
+        if sh.owner != "platform":
+            continue
+        rel, u = (sh.x - st.ox) % FP, low.get((sh.x - st.ox) // FP)
+        if u is None or not (96 <= rel < 160) or sh.y - (u.y + FP) > FP * 5 // 2 or sh.y < u.y:
+            continue
+        left, right = min(x.c for x in formed) * FP + st.ox, (max(x.c for x in formed) + 1) * FP + st.ox
+        for way in ((1, -1) if st.tick % 2 else (-1, 1)):
+            if (way > 0 and right + st.step_x <= st.W * FP) or (way < 0 and left - st.step_x >= 0):
+                return ["right" if way > 0 else "left"]
+    g = st.gun()
+    return ["space"] if g is not None and abs(st.plat.cx - g.cx) <= FP * 0.45 else []
+
+
+def idle(st):
+    return []
 
 
 PAGE = r"""
@@ -163,7 +178,8 @@ class DataTests(unittest.TestCase):
                 for g in gotos(item.get("items", [])):
                     yield g
         offered = set(gotos(self.data.menus["front"]["items"]))
-        self.assertEqual(offered, set(self.data.waves))  # the simulator's modules, and the story's sets
+        self.assertEqual(offered, set(self.data.waves) | {"story"})      # the simulator's modules, and the story
+        self.assertEqual(self.data.scenes["story"]["campaign"], "recruit")
         self.assertEqual(self.data.scenes["console"]["wave_menu"]["menu"], "front")
 
     def test_every_kind_has_a_picture_in_three_sizes_and_a_word_for_the_draft(self):
@@ -181,20 +197,36 @@ class DataTests(unittest.TestCase):
         used = {s["skill"] for k in self.data.invaders.values() for s in k.get("skills", [])}
         self.assertEqual(used, set(invaders.SKILLS))
 
-    def test_the_story_is_the_same_modules_seen_another_way(self):
-        st = make(self.data, "st1")
+    def test_the_story_is_one_file_of_sets_that_are_the_modules_seen_another_way(self):
+        steps = invaders.steps_of(self.data.campaigns["recruit"])
+        self.assertEqual([st["id"] for st in steps], ["set1", "set2", "set3"])
+        for st in steps:
+            self.assertTrue(st["intro"] and st["won"] and st["lost"], st["id"])
+        one = make(self.data, invaders.step_wave(steps[0]), name="set1")
         base = make(self.data, "p1")
-        self.assertTrue(st.flip)                         # your own side, at the foot of the screen
+        self.assertTrue(one.flip)                        # your own side, at the foot of the screen
         self.assertFalse(base.flip)
-        self.assertEqual((st.side, st.budget, st.roster, st.profile["name"]), ("send", base.budget, base.roster, "Sweeper"))
-        self.assertIn("Recruit set 1", st.spec["intro"][0])
+        self.assertEqual((one.side, one.budget, one.roster, one.profile["name"]), ("send", base.budget, base.roster, "Sweeper"))
+        two = make(self.data, invaders.step_wave(steps[1]), name="set2")
+        two.paused = None
+        two.launch()
+        two.landed = 1                                   # one through: the feed is "corrected"
+        two._happen()
+        self.assertEqual((two.flip, two.view["tint"]), (False, "amber"))
+        self.assertIn("FEED CORRECTED", two.note[0])
+        filed = two.stats()["draft"]
+        self.assertEqual(steps[2]["formation_of"], "set2")
+        back = make(self.data, invaders.step_wave(steps[2]), name="set3", formation=filed)   # and comes back at you
+        self.assertEqual((back.side, back.flip, len(back.units)), ("hold", False, len(two.units)))
+        fresh = make(self.data, invaders.step_wave(steps[2]), name="set3")                 # with nothing filed: HOLD 2
+        self.assertEqual(autoplay(fresh, "ace", self.data).result, "won")
+
+    def test_a_locked_gun_shows_red(self):
+        st = make(self.data, "h1")
         st.paused = None
-        st.launch()
-        filed = st.stats()["draft"]
-        back = make(self.data, "st3", formation=filed)   # and comes back at you, the right way up
-        self.assertEqual((back.side, back.flip, len(back.units)), ("hold", False, len(st.units)))
-        self.assertEqual(self.data.waves["st3"]["formation_of"], "st2")
-        self.assertEqual(autoplay(make(self.data, "st3"), "ace", self.data).result, "won")   # with nothing filed: HOLD 2
+        st.plat.heat, st.plat.locked = st.pv["limit"], True
+        st.step(Controls(0))
+        self.assertEqual(st.view["tint"], "red")
 
     def test_a_default_draft_is_within_its_budget(self):
         for wid in SEND:
@@ -236,12 +268,23 @@ class BalanceTests(unittest.TestCase):
         # the sweeper never looks up: aimed fire from the leader
         st = led(self.data, "p1", ["gggggggg", "gggggggg"], aimed)
         self.assertEqual((st.result, st.why), ("won", "platform"), st.stats())
-        # the sniper goes for what cost most and has no eyes for a rogue: nothing costly, and leaders broken off over it
-        st = led(self.data, "p2", ["gggggggg", "gggggggg", "gg"], broken_off)
+        # the sniper goes for what cost most: nothing costly for it to choose, and aimed fire while it hunts
+        st = led(self.data, "p2", ["gggggggg", "gggggggg", "gg"], aimed)
         self.assertEqual((st.result, st.why), ("won", "platform"), st.stats())
         # the camper keeps to its side: stay out of its reach and come down
-        st = led(self.data, "p3", ["....gggg", "....gggg", "....gg", "....ssss"], kept_away)
+        st = led(self.data, "p3", ["....gggg"] * 5, kept_away)
         self.assertEqual((st.result, st.why), ("won", "landed"), st.stats())
+
+    def test_led_by_hand_each_wave_can_be_won_and_none_wins_itself(self):
+        mass = ["gggggggg", "gggggggg", "gggggggg", "gggg"]
+        for wid, draft in (("p1", None), ("p2", mass), ("p3", mass)):
+            st = led(self.data, wid, None, idle, lead="direct")
+            self.assertTrue(st.direct)
+            self.assertEqual(st.result, "lost", wid)     # nobody at the arrows: it only comes on, and is shot away
+            st = led(self.data, wid, draft, by_hand, lead="direct")
+            self.assertEqual(st.result, "won", "%s: %s" % (wid, st.stats()))
+            self.assertEqual(st.stats()["lead"], "direct")
+        self.assertGreater(make(self.data, "p2", lead="direct").budget, make(self.data, "p2").budget)
 
     def test_a_run_is_the_same_every_time(self):
         a = led(self.data, "p3", ["bj...ggg", "gg...ggg", "s....gg"], aimed)

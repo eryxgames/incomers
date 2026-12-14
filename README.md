@@ -14,12 +14,15 @@ An invaders game for the terminal, played from both sides, on the [CLIo](https:/
 A conditioning simulation by IN/CO, the Instruction & Neuro-Conditioning Office. Please remain in formation.
 Survival is optional. Not an invasion. Enjoy the simulation.
 
-This is a prototype (0.2.0): six modules, a story of three sets, seven kinds of incomer, two platforms, three
+This is a prototype (0.3.0): six modules, a story of three sets, seven kinds of incomer, two platforms, three
 pilots.
 
 - **Story**: a recruit set. It starts in PACIFY, seen from behind: your column is at the foot of the screen and
   goes up it. The formation you send in the second set is the one you must hold in the third.
 - **Simulator**: any module, in any order.
+
+- **PACIFY by hand** (a trial; *Options → PACIFY led*): instead of giving orders to a formation that marches by
+  itself, you move the whole formation with the arrows and fire its nearest gun.
 
 The console's menus lie over a wave that plays itself, and what you change under *Options* shows behind them at
 once: the picture in half blocks, braille dots or letters, in colour or on a green, amber or white tube, with scan
@@ -31,7 +34,7 @@ Needs Python 3.8 or newer, and nothing else.
 
 ```
 python incomers.py                 # the console: Story, Simulator, Options
-python incomers.py --level h1      # straight into a wave: h1 h2 h3 (hold), p1 p2 p3 (pacify), st1 st2 st3 (story)
+python incomers.py --level h1      # straight into a wave: h1 h2 h3 (hold), p1 p2 p3 (pacify)
 ```
 
 In the repository the first run fetches CLIo (a pinned commit) into `build/clio` and adds the wave engine to it.
@@ -42,6 +45,7 @@ A release zip has the engine in it already.
 | HOLD | Left / Right: a tap is half a slot, held it slides. Space fires (held: keeps firing). |
 | PACIFY, the draft | Arrows move the cursor. Space sets down, Z takes back. 1-7 or Tab picks the kind. R fills the row, C clears. Enter launches. |
 | PACIFY, the descent | Left / Right choose the leader, Space makes it fire. 1 Shift, 2 Drop, 3 Volley, 4 Break. |
+| PACIFY by hand | Left / Right move the formation (a tap is half a slot). Space fires the nearest ready gun. Down or Up: Drop. 3 Volley, 4 Break. |
 | Both | Esc: the menu (options, keys, leave). V: the picture another way (pixels, dots, letters). |
 | Menus | Arrows and Enter; a digit goes to an item; Left / Right change a value; Esc goes back. |
 
@@ -60,8 +64,9 @@ The game is data: `games/incomers/`.
 | `invaders.json` | The kinds of incomer: sprite, hits, cost, fire, **skills** (`armor`, `bomb`, `dive`, `jam`, `split`, `mark`), what it drops. |
 | `waves.json` | The waves: side (`hold` / `send`), formation, field, platform, budget and roster, pilot, rules of the beat, `view` (style, tint, scan lines, flip). A story set is `"as"` a module, with its own words and view. |
 | `sprites.json` | The pictures, as letters and a palette: 11×8 for a big window, 6×4 and 3×2 (`lod`) for smaller ones; `frames` are the steps. |
+| `campaigns.json` | The story: its sets in order, each `"wave"` a module, with its own name, intro, `view`, `events` (what happens in it, and when), `formation_of` (the draft sent in an earlier set), and the words for a win and a loss. |
 | `menus.json` | The console: Story, Simulator, Options (in CLIo's `terminal` look; `"look"` there changes it: `bar`, `line`, `cards`, `ring`, `wheel`). |
-| `scenes.json` | The console scene (`wave_menu`: the menu, and the waves that play behind it), and what follows each wave. |
+| `scenes.json` | The console scene (`wave_menu`: the menu, and the waves that play behind it), the story's scene (`campaign`), and what follows each wave. |
 | `sounds.json`, `texts.json`, `game.json` | Sounds, the words, the game's own settings. |
 
 ```
@@ -82,7 +87,16 @@ python tools/build.py --web dist/incomers-html5.zip     # the upload for itch.io
 python tools/build.py --zip dist/incomers-desktop.zip   # engine + game + launcher, to unpack and play
 ```
 
-**itch.io**: make an HTML project, upload `incomers-html5.zip`, tick *This file will be played in the browser*
+**Releasing** is as CLIo's: raise `"version"` in `games/incomers/game.json`, add a `## x.y.z` section to
+`CHANGELOG.md`, and push the tag (`git tag -a vx.y.z -m "INCOMERS x.y.z" && git push origin vx.y.z`).
+`.github/workflows/release.yml` then builds the game with CLIo, runs the tests, makes the GitHub release with that
+section as its notes, and pushes both zips to itch.io with butler: channel `win-linux-mac` (unpack, `python
+incomers.py`) and channel `html5` (played in the browser). It needs the itch.io project to exist (`ITCH_PROJECT` in
+the workflow, now `eryxgames/incomers`) and the repository secret `BUTLER_API_KEY`; without the secret the itch.io
+step is skipped. From the Actions tab the workflow can be run by hand: it builds and tests, and keeps the zips,
+without releasing.
+
+**itch.io**, by hand: make an HTML project, upload `incomers-html5.zip`, tick *This file will be played in the browser*
 and, under embed options, *SharedArrayBuffer support*. `index.html` goes straight to the game; with `?edit` it
 opens the editor on it. It is CLIo's own play page, so it behaves as CLIo's games do there.
 
@@ -96,6 +110,8 @@ patches/clio-waves.patch    the lines that tell CLIo's loader, scenes, editor an
 tests/test_invaders.py      the wave engine's tests
 tests/test_incomers.py      the game's: every wave can be won and lost, the pictures fit, it plays on the web page
 tools/build.py              fetches CLIo at a pinned commit, adds the above, packs
+.github/workflows/          the release: a tag builds, tests, and pushes to GitHub and itch.io
+CHANGELOG.md                what each version brought (a release's notes are its section)
 docs/DESIGN.md              the rules and the numbers behind them
 ```
 

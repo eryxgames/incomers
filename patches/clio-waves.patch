@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index ab20bf8..f4a2fb0 100644
+index bdd46f6..9c0453f 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -5,6 +5,22 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
+@@ -5,6 +5,28 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
  ## Unreleased
  
  ### Added
@@ -20,16 +20,22 @@ index ab20bf8..f4a2fb0 100644
 +  as a tube, or the other way up (`flip`); the player's choice lies over it. A wave can be `as`
 +  another, or take the `formation_of` a draft the player sent. A scene with `wave_menu` is a
 +  menu of the game's over waves that play themselves.
++  What is sent can be led by hand (`"lead": "direct"`): the arrows move the whole formation,
++  Space fires its nearest ready gun. A wave's `events` change its view or say a line when
++  something has come about; `view_when` lays a view over it while the gun is locked, a jammer
++  lives or the platform is hit. `campaigns.json` holds waves in order with words of their own:
++  a scene with `"campaign"` plays it from where the player is, and a menu says how far that is.
++  A pilot no longer walks past the place it meant to stop at.
 +- `menu.over(..., live=True)`: a menu over a backdrop that moves by itself (it is asked for
 +  again twenty times a second while the menu waits).
- - **Songs**: a realm's `"songs"` are lines of `if` and `say`; when the realm ends, each hero it
-   had - the living, then the fallen - is given the first line that holds of him, and they are
-   said under the last words (`songs_name`, `fallen_word`; `songs` at the prompt says them as
+ - **Levels of difficulty, for any game** (`engine/difficulty.py`). `"difficulty"` in game.json
+   lists a game's levels from the easiest to the hardest, under its own names: each with its
+   `values` (numbers that are variables of the game and names a realm's formulas read), `flags`,
 diff --git a/docs/AUTHORING.md b/docs/AUTHORING.md
-index b0d98e1..017b0c0 100644
+index 13bdfb0..759564f 100644
 --- a/docs/AUTHORING.md
 +++ b/docs/AUTHORING.md
-@@ -3012,6 +3012,97 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
+@@ -3062,6 +3062,135 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
  
  `--level ID` starts a game at the scene that plays stage ID, as for levels.
  
@@ -107,6 +113,44 @@ index b0d98e1..017b0c0 100644
 +name, intro or view). `"formation_of": "other"` gives a wave the draft the player sent in
 +that wave, if one was sent; its own `formation` otherwise.
 +
++**Led by hand.** `"lead": "direct"` (or the player's `wave_lead`) is another way to lead what is
++sent: Left and Right move the whole formation, as a platform is moved (a tap is half a slot, a
++held key slides), and it never moves sideways by itself; every beat it comes on a little
++(`rules.advance`, 0.03 of a slot), and Down or Up brings it on a rank for the price of Drop.
++Space fires from the gun that is ready nearest over the platform (`rules.gun` seconds between
++shots, 0.45), each gun then loading for a third of its `fire`; nobody fires unasked. A shot from
++below that would hit the middle of a column goes between two if the formation steps aside in
++time. Volley and Break stay; Shift has no meaning. What a wave should have of its own that way
++is its `direct`: `{"budget": 28, "rules": {"advance": 0.06}, "platform": {"lives": 5}}`
++(`game.json`'s `invaders.direct` for all of them).
++
++**Things that happen in a wave.** `events` is a list of `{"when": {...}, "view": {...}, "say":
++"...", "sound": "..."}`: once all of its `when` holds (`beat`, `seconds`, `landed`, `kills`: at
++least; `left`, `lives`: at most) the view is laid over the wave's from then on and the line is
++said. `view_when` lays a view over it only for as long as something lasts: `{"locked": {"tint":
++"red"}, "jammed": {"scan": true}, "hurt": {...}}` (the gun locked, a jammer alive, the platform
++just hit); `invaders.view_when` in `game.json` is for every wave. The player's own choice still
++lies over both.
++
++**A campaign** is waves in order, with words of their own, kept in one file (`campaigns.json`):
++
++```json
++{"recruit": {"name": "Recruit set", "unit": "set", "steps": [
++    {"id": "set1", "wave": "p1", "name": "SET 1: Advance", "view": {"flip": true},
++     "intro": ["You lead a column on to a platform."], "won": "Set 1 passed.", "lost": "Set 1 failed."},
++    {"id": "set2", "wave": "h2", "formation_of": "set1", "won": "You held against your own."}]}}
++```
++
++A step is the wave it names (`wave`) with anything a wave can have said over it - a name, an
++intro, a view, events, a budget - and `won`, `lost` (said after it), `on_won`, `on_lost`
++(effects). `formation_of` may name an earlier step. A scene with `"campaign": "recruit"` plays
++it from the step the player has not passed: a step won goes straight on to the next; the last
++one won runs the scene's `on_campaign_done` (or the campaign's `on_done`) and the campaign can
++be taken again; a step lost or left runs `on_campaign_left` (none: the game ends). Where the
++player is, is in the world (`vars.campaigns`), so it is saved with the game; a menu item that
++goes to the scene says it beside its name ("set 2 of 3", "passed"), as one that goes to a
++wave's scene says the best score there.
++
 +**A menu over waves.** A scene with `"wave_menu": {"menu": "front", "waves": ["h2", "h1"], "pilot":
 +"ace"}` shows that menu of `menus.json` over those waves playing themselves, in turn, for as long
 +as the game is in the scene: what is chosen runs its effects and the menu is back when they are
@@ -128,7 +172,7 @@ index b0d98e1..017b0c0 100644
  
  A scene can hold a skirmish: workers gather crystal and put up buildings, buildings train units,
 diff --git a/docs/DEVELOPING.md b/docs/DEVELOPING.md
-index 80f5842..6cdab0c 100644
+index 4af4d5c..5b97696 100644
 --- a/docs/DEVELOPING.md
 +++ b/docs/DEVELOPING.md
 @@ -99,6 +99,7 @@ engine/
@@ -140,40 +184,42 @@ index 80f5842..6cdab0c 100644
    realm.py           realms: strategy by turns (seasons, stocks, works, threats, sites, heroes) - the way in
    realms/            its parts. The Realm is put together in model.py from core, works, effects, land, heroes,
 diff --git a/engine/data.py b/engine/data.py
-index b529760..49b5e95 100644
+index eda3435..a8d7c9b 100644
 --- a/engine/data.py
 +++ b/engine/data.py
-@@ -90,7 +90,8 @@ class GameData:
+@@ -92,7 +92,8 @@ class GameData:
                      "monsters": "monsters.json", "tiles": "tiles.json", "weapons": "weapons.json",
                      "models": "models.json", "cards": "cards.json", "stages": "stages.json",
                      "skirmishes": "skirmishes.json", "sims": "sims.json", "realms": "realms.json",
 -                    "demo": "demo.json", "menus": "menus.json", "planets": "planets.json"}
 +                    "demo": "demo.json", "menus": "menus.json", "planets": "planets.json",
-+                    "invaders": "invaders.json", "waves": "waves.json"}
++                    "invaders": "invaders.json", "waves": "waves.json", "campaigns": "campaigns.json"}
  
          def load(key, required=False):
              name = files.get(key, defaults[key])
-@@ -128,6 +129,8 @@ class GameData:
+@@ -130,6 +131,9 @@ class GameData:
          if isinstance(self.realms, dict) and any(isinstance(v, dict) and "like" in v for v in self.realms.values()):
              from .realm import inherit
              self.realms = inherit(self.realms)           # a realm that is "like" another has all of it, changed
 +        self.invaders = load("invaders") or {}         # kinds of invaders (engine/invaders.py)
 +        self.waves = load("waves") or {}               # waves of them, held or sent, in real time
++        self.campaigns = load("campaigns") or {}       # waves in order, with words of their own: a story
          self.demo = load("demo") or {}                 # clips that play themselves (engine/demo.py)
          self.menus = load("menus") or {}               # the game's own menus (engine/menu.py)
          self.planets = load("planets") or {}           # worlds to look at (engine/viewer.py)
-@@ -371,6 +374,9 @@ class GameData:
+@@ -376,6 +380,10 @@ class GameData:
          if self.stages or self.config.get("arcade") or any(sc.get("stage") for sc in self.scenes.values()):
              from . import arcade
              problems += arcade.problems(self)
-+        if self.waves or self.invaders or self.config.get("invaders") or any(sc.get("wave") for sc in self.scenes.values()):
++        if self.waves or self.invaders or self.campaigns or self.config.get("invaders") \
++                or any(sc.get("wave") or sc.get("campaign") for sc in self.scenes.values()):
 +            from . import invaders
 +            problems += invaders.problems(self)
          if self.skirmishes or self.config.get("rts") or any(sc.get("skirmish") for sc in self.scenes.values()):
              from . import rts
              problems += rts.problems(self)
 diff --git a/engine/editor/__init__.py b/engine/editor/__init__.py
-index 6c02c05..08a45e5 100644
+index 6c02c05..115275e 100644
 --- a/engine/editor/__init__.py
 +++ b/engine/editor/__init__.py
 @@ -25,12 +25,13 @@ _DEFAULT = {"scenes": "scenes.json", "items": "items.json", "characters": "chara
@@ -182,21 +228,21 @@ index 6c02c05..08a45e5 100644
              "cards": "cards.json", "stages": "stages.json",
 -            "skirmishes": "skirmishes.json", "sims": "sims.json", "realms": "realms.json"}
 +            "skirmishes": "skirmishes.json", "sims": "sims.json", "realms": "realms.json",
-+            "invaders": "invaders.json", "waves": "waves.json"}
++            "invaders": "invaders.json", "waves": "waves.json", "campaigns": "campaigns.json"}
  _WHERE = {"scene": "scenes", "item": "items", "character": "characters", "dialogue": "dialogues",
            "level": "levels", "monster": "monsters", "tile": "tiles", "weapon": "weapons", "model": "models",
            "quest": "quests", "trigger": "triggers", "mode": "game", "floor": "dungeon", "dungeon": "dungeon",
            "initial_scene": "game", "card": "cards", "stage": "stages", "skirmish": "skirmishes", "sim": "sims",
 -          "realm": "realms"}
-+          "realm": "realms", "invader": "invaders", "wave": "waves"}
++          "realm": "realms", "invader": "invaders", "wave": "waves", "campaign": "campaigns"}
  
  
  class EditorError(Exception):
 diff --git a/engine/game.py b/engine/game.py
-index 0e5ef06..2cac053 100644
+index 35179ac..e6ecd37 100644
 --- a/engine/game.py
 +++ b/engine/game.py
-@@ -729,6 +729,14 @@ class Game(Actions):
+@@ -817,6 +817,18 @@ class Game(Actions):
              from . import arcade                         # so does an arcade stage, in real time
              arcade.play_scene(self, sc)
              return True
@@ -208,10 +254,14 @@ index 0e5ef06..2cac053 100644
 +            from . import invaders                       # and a menu over waves that play themselves
 +            invaders.play_menu(self, sc)
 +            return True
++        if sc.get("campaign") and not self.over and w.scene_id == sid:
++            from . import invaders                       # and waves in order: a campaign
++            invaders.play_campaign(self, sc)
++            return True
          if sc.get("skirmish") and not self.over and w.scene_id == sid:
              from . import rts                            # and a skirmish (real-time strategy)
              rts.play_scene(self, sc)
-@@ -1037,9 +1045,9 @@ class Game(Actions):
+@@ -1128,9 +1140,9 @@ class Game(Actions):
          cfg = self.cfg
          jump = self.settings.get("start_level")
          if jump:                                         # --level ID: straight to the scene that plays it
@@ -222,8 +272,8 @@ index 0e5ef06..2cac053 100644
 +                self.say("No scene plays level, stage, skirmish, sim, realm or wave '%s'." % jump, "error")
              else:
                  self.started = True
-                 self.world.scene_id = sid
-@@ -1269,6 +1277,14 @@ class Game(Actions):
+                 self.set_difficulty(self.difficulty_request)
+@@ -1380,6 +1392,18 @@ class Game(Actions):
              from . import arcade
              arcade.play_scene(self, self.world.scene)
              return True
@@ -235,14 +285,18 @@ index 0e5ef06..2cac053 100644
 +            from . import invaders
 +            invaders.play_menu(self, self.world.scene)
 +            return True
++        if self.world.scene.get("campaign"):             # and a campaign, at the step it had come to
++            from . import invaders
++            invaders.play_campaign(self, self.world.scene)
++            return True
          if self.world.scene.get("skirmish"):             # and so does a skirmish
              from . import rts
              rts.play_scene(self, self.world.scene)
 diff --git a/engine/menu.py b/engine/menu.py
-index 4becbe9..0c040fc 100644
+index fffe99b..232c390 100644
 --- a/engine/menu.py
 +++ b/engine/menu.py
-@@ -1830,13 +1830,14 @@ def dimmed(rows, cols, count, by=0.32):
+@@ -1851,13 +1851,14 @@ def dimmed(rows, cols, count, by=0.32):
      return out
  
  
@@ -259,7 +313,7 @@ index 4becbe9..0c040fc 100644
      term = ui.term if ui is not None else screen.term
      typed = screen.keys is None
      state = {"board": None, "x": 0, "y": 0}
-@@ -1902,8 +1903,8 @@ def over(screen, menu, backdrop=None, ui=None, mouse=True, after="", dim=0.32, l
+@@ -1923,8 +1924,8 @@ def over(screen, menu, backdrop=None, ui=None, mouse=True, after="", dim=0.32, l
              if dirty or screen.resized():
                  draw()
              moving = state["board"].moving               # a needle on its way: drawn again as it goes
@@ -271,10 +325,10 @@ index 4becbe9..0c040fc 100644
                  continue
              if k == "ctrl-d":
 diff --git a/engine/schema.py b/engine/schema.py
-index a0ec8fd..df21445 100644
+index a0ec8fd..0715bca 100644
 --- a/engine/schema.py
 +++ b/engine/schema.py
-@@ -202,6 +202,14 @@ KINDS = [
+@@ -202,6 +202,17 @@ KINDS = [
          R("on_stage_clear", "effects", "When its stage is cleared"),
          R("on_stage_fail", "effects", "When its stage is failed (none: the game is lost)"),
          R("on_stage_quit", "effects", "When its stage is left (none: the game ends)"),
@@ -282,6 +336,9 @@ index a0ec8fd..df21445 100644
 +        R("on_wave_won", "effects", "When its wave is won"),
 +        R("on_wave_lost", "effects", "When its wave is lost (none: the game is lost)"),
 +        R("on_wave_quit", "effects", "When its wave is left (none: the game ends)"),
++        R("campaign", "ref", "A campaign played here: its waves in order, from where the player is", of="campaigns"),
++        R("on_campaign_done", "effects", "When its campaign is finished"),
++        R("on_campaign_left", "effects", "When a step of it is lost or left (none: the game ends)"),
 +        R("wave_menu", "group", "A menu shown here over waves that play themselves", fields=[
 +            F("menu", "text", "The menu (its name in menus.json)"), F("waves", "refs", "The waves behind it, in turn", of="waves"),
 +            F("pilot", "choice", "Who flies their platforms", options=["ace", "sweeper", "sniper", "camper"]),
@@ -289,7 +346,7 @@ index a0ec8fd..df21445 100644
          R("skirmish", "ref", "A skirmish played here (real-time strategy)", of="skirmishes"),
          R("on_skirmish_win", "effects", "When its skirmish is won"),
          R("on_skirmish_lose", "effects", "When its skirmish is lost (none: the game is lost)"),
-@@ -363,6 +371,56 @@ KINDS = [
+@@ -363,6 +374,73 @@ KINDS = [
          R("crystal", "number", "Crystal in each crystal tile"),
          R("on_win", "effects", "When it is won"), R("on_lose", "effects", "When it is lost"),
          R("death_text", "ref", "Text when it is lost (and nothing else is said)", of="texts")]},
@@ -316,6 +373,7 @@ index a0ec8fd..df21445 100644
 +        F("side", "choice", "The player", options=["hold", "send"]),
 +        R("as", "ref", "As another wave (what is not said here is that one's)", of="waves"),
 +        R("formation_of", "ref", "The formation: the draft the player sent in this wave, if there is one", of="waves"),
++        R("lead", "choice", "Send: led by", options=["orders", "direct"]),
 +        R("view", "group", "How it is drawn (the player's own choice lies over it)", fields=[
 +            F("style", "choice", "Style", options=["pixel", "dots", "letters"]),
 +            F("tint", "text", "All in shades of (green, amber, white, cyan, red, violet, #rrggbb)"),
@@ -343,6 +401,22 @@ index a0ec8fd..df21445 100644
 +            F("shots", "number", "Invaders' shots in the air at most")]),
 +        R("on_won", "effects", "When it is won"), R("on_lost", "effects", "When it is lost"),
 +        R("death_text", "ref", "Text when it is lost (and nothing else is said)", of="texts")]},
++    {"key": "campaigns", "file": "campaigns", "label": "Campaigns", "one": "campaign", "shape": "map", "title": "name",
++     "fields": [
++        F("name"), F("unit", label="What a step is called (set, mission, ...)"),
++        F("steps", "rows", "Steps, in order", one="step", fields=[
++            F("id", label="Id (the player's draft in it is filed under this)"),
++            F("wave", "ref", "The wave it is", of="waves"), F("name", label="Its name here"),
++            F("intro", "lines", "Shown before it starts, a line each"),
++            F("won", "long", "Said when it is won"), F("lost", "long", "Said when it is lost"),
++            F("formation_of", "text", "Its formation: the draft the player sent in the step (or wave) of this id"),
++            F("view", "group", "How it is drawn", fields=[
++                F("style", "choice", "Style", options=["pixel", "dots", "letters"]),
++                F("tint", "text", "All in shades of (green, amber, white, cyan, red, violet, #rrggbb)"),
++                F("scan", "bool", "Every other line darker"), F("flip", "bool", "The other way up")]),
++            F("lead", "choice", "Send: led by", options=["orders", "direct"]),
++            R("on_won", "effects", "When it is won"), R("on_lost", "effects", "When it is lost")]),
++        R("on_done", "effects", "When the last step is won"), R("on_left", "effects", "When a step is lost or left")]},
      {"key": "sims", "file": "sims", "label": "Simulators", "one": "sim", "shape": "map", "title": "name", "editor": "sim",
       "fields": [
          F("name"), F("title", label="Title shown"), F("intro", "long", "Shown before it starts"),

@@ -30,7 +30,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLIO_REPO = "https://github.com/eryxgames/CLIo"
-CLIO_PIN = "df6ee0fba1c854361ac8aacf39aa91233a33adc2"     # CLIo 3.8.0 + unreleased, 2026-12: what the patch is cut for
+CLIO_PIN = "63829da98338ae170211cc4e486a015a103db143"     # CLIo main, 2026-12-11: what the patch is cut for
 BUILD = os.path.join(ROOT, "build", "clio")
 GAME = "incomers"
 STAMP = ".incomers-build"
@@ -76,7 +76,8 @@ def fetch(into):
 def apply_patch(text, root):
     """Apply a unified diff to the files under ``root``. A hunk goes where its own lines are found (so a file
     that has moved on a little still takes it); one whose new lines are already there is passed over.
-    Returns ``(changed, already)``; raises ValueError where a hunk fits nowhere."""
+    Returns ``(changed, already)``; raises ValueError where a hunk of code fits nowhere (one of a guide or a
+    changelog, a ``.md``, is only said and left out: the game runs without it)."""
     changed, already = [], []
     files = re.split(r"(?m)^diff --git .*$", text)
     for part in files:
@@ -103,6 +104,9 @@ def apply_patch(text, root):
             at = find(old)
             if at is None:
                 if find(new) is not None:
+                    continue
+                if name.endswith(".md"):
+                    say("  (a note for %s no longer fits there; left out)" % name)
                     continue
                 raise ValueError("%s: a part of the patch fits nowhere (CLIo has changed there):\n%s"
                                  % (name, "\n".join(rows[:6])))
@@ -291,13 +295,23 @@ def test():
     return subprocess.call([sys.executable, "-m", "unittest", "tests.test_invaders", "tests.test_incomers"], cwd=tree)
 
 
+def version():
+    """The game's version, as its game.json has it."""
+    with open(os.path.join(ROOT, "games", GAME, "game.json"), encoding="utf-8") as f:
+        return str(json.load(f).get("version") or "0")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Put INCOMERS together with the CLIo engine.")
     ap.add_argument("--clio", metavar="PATH", help="a CLIo checkout to build from (copied; default: fetch the pinned commit)")
     ap.add_argument("--web", metavar="ZIP", help="write the itch.io HTML upload")
     ap.add_argument("--zip", metavar="ZIP", help="write engine + game + launcher as one zip")
     ap.add_argument("--test", action="store_true", help="run the wave tests and the game's tests")
+    ap.add_argument("--version", action="store_true", help="print the game's version (games/incomers/game.json)")
     args = ap.parse_args(argv)
+    if args.version:
+        print(version())
+        return 0
     if args.clio or not (args.web or args.zip or args.test) or stale():
         build(args.clio)
     code = 0
