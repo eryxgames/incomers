@@ -14,7 +14,11 @@
 #
 # Before the first release: make the project on itch.io (kind: HTML), set ITCH_PROJECT below to
 # its "user/game", and add the repository secret BUTLER_API_KEY (itch.io -> Settings -> API keys,
-# the key whose source is wharf). Without the secret the itch.io step is skipped.
+# the key whose source is wharf). Without the secret the itch.io step is skipped, with a warning.
+#
+# Is butler set? Run this workflow by hand (Actions -> Release -> Run workflow): its first step says
+# whether the secret is there, whether itch.io takes it, and what the project has on itch.io now (in
+# the run's summary; an error mark on that step if not). It then builds and tests, and releases nothing.
 name: Release
 
 on:
@@ -37,6 +41,31 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+      - name: Is butler set? (a run by hand)
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true              # the answer is in the run's summary; the build and tests still run
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          if [ -z "$BUTLER_API_KEY" ]; then
+            say "**No.** The secret BUTLER_API_KEY is not set for this repository (or its organisation): tagged releases will not reach itch.io."
+            echo "::error::BUTLER_API_KEY is not set"
+            exit 1
+          fi
+          curl -fsSL --retry 5 -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          if ./butler/butler status "$ITCH_PROJECT" > status.txt 2>&1; then
+            say "**Yes.** BUTLER_API_KEY is set and itch.io takes it for $ITCH_PROJECT. Its channels now:"
+            { echo '```'; cat status.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            cat status.txt
+          else
+            cat status.txt
+            say "**Not quite.** BUTLER_API_KEY is set, but butler could not see $ITCH_PROJECT: the key is wrong or expired, or the project does not exist on itch.io yet (or has another address)."
+            { echo '```'; cat status.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::butler could not see $ITCH_PROJECT"
+            exit 1
+          fi
       - name: Tag matches the game's version and the changelog
         run: |
           game=$(python3 tools/build.py --version)
@@ -65,7 +94,11 @@ jobs:
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
-          if [ -z "$BUTLER_API_KEY" ]; then echo "No BUTLER_API_KEY secret: skipping itch.io"; exit 0; fi
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::warning::No BUTLER_API_KEY secret: the release is on GitHub, not on itch.io"
+            echo "No BUTLER_API_KEY secret: this release went to GitHub only, not to itch.io." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           curl -fsSL --retry 5 -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q butler.zip -d butler && chmod +x butler/butler
           ./butler/butler -V
@@ -74,6 +107,7 @@ jobs:
           # what itch.io made of them (a build that is still processing, or failed there, is said here)
           ./butler/butler status "$ITCH_PROJECT:win-linux-mac" || true
           ./butler/butler status "$ITCH_PROJECT:html5" || true
+          echo "Pushed $VERSION to itch.io: $ITCH_PROJECT, channels win-linux-mac and html5." >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the zips (a run by hand)
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4

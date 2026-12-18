@@ -514,7 +514,8 @@ class MenuSceneTests(unittest.TestCase):
         g.data.waves = {"w": {"formation": ["fff", "ggg"], "field": [7, 7], "kinds": KINDS},
                         "x": {"as": "w", "name": "Other", "view": {"flip": True}},
                         "y": {"as": "x", "formation": ["gg"]}}
-        g.data.menus = {"m": {"title": "Front", "items": [{"label": "Go", "effects": [{"set": "went"}]},
+        g.data.menus = {"m": {"title": "Front", "items": [{"label": "Go", "effects": [{"set": "went"},
+                                                                                     {"say": "Gone and back."}]},
                                                           {"kind": "cycle", "label": "Picture", "var": "wave_style",
                                                            "choices": ["pixel", "dots"]},
                                                           {"id": "quit", "label": "Leave"}]}}
@@ -569,6 +570,8 @@ class MenuSceneTests(unittest.TestCase):
         out = g.term.out.getvalue()
         self.assertIn("Go", out)
         self.assertEqual(out.count("\x1b[?1049h"), 2)    # the screen: once, and once more after the effects
+        after = out.split("\x1b[?1049h")[2]
+        self.assertIn("Gone and back.", after)           # what was said is over the menu when it is back
         self.assertIsNone(g.wave_menu_open)
 
     def test_it_is_not_opened_twice(self):
@@ -755,6 +758,21 @@ class CampaignTests(unittest.TestCase):
         for part in ("two of its steps have the same id", "step 'a': unknown wave 'nope'", "formation_of 'zz'",
                      "an event's when 'moon'", "lead should be one of", "scene 's': unknown campaign 'nope'"):
             self.assertIn(part, text)
+
+    def test_what_is_said_between_waves_is_shown_on_the_next_screen(self):
+        s, g = self.game([])
+        invaders.listen(g)
+        invaders.listen(g)                               # (once)
+        g.say("Set {hint}one{/} passed.", "success")
+        g.say({"text": "Filed.", "style": "info"})
+        self.assertIn("Set one passed.", s.text)        # it is said as before
+        st = invaders.make(g.data, "easy")
+        st.news = invaders.news(g)
+        self.assertEqual(st.news, [("Set one passed.", "good"), ("Filed.", "info")])
+        lines = invaders.View(st).banner()
+        self.assertEqual(lines[0], ("Set one passed.", "good"))
+        self.assertIn(("Easy", "title"), lines)
+        self.assertEqual(invaders.news(g), [])          # asked once
 
     def test_it_is_played_from_where_the_player_is_and_ends(self):
         # set one: launch the draft as it is and wait for it to land; set two: shoot the two that come (the draft filed)

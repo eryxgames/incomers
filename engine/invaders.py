@@ -412,6 +412,7 @@ class Stage:
         self.id, self.spec, self.rate, self.exact = sid, spec, rate, bool(exact)
         self.data = data
         self.own, self.event_view, self.moment = view, {}, {}
+        self.news = []                                   # what was said before it, shown with its intro
         self.happened = set()
         self.triggers = [e for e in (spec.get("events") or []) if isinstance(e, dict)]
         cfg_ = settings_of(data)
@@ -1874,7 +1875,8 @@ class View:
             return [head, ("Score %d   spent %d of %d" % (s["score"], s["spent"], s["budget"]), "text")]
         if st.paused == "ready":
             intro = st.spec.get("intro") or []
-            lines = [(st.name, "title"), ("", "text")]
+            lines = [(t, role) for t, role in st.news] + ([("", "text")] if st.news else [])
+            lines += [(st.name, "title"), ("", "text")]
             lines += [(t, "text") for t in (intro if isinstance(intro, list) else [intro])]
             if st.side == "send" and st.profile.get("hint"):
                 lines += [("", "text"), ("RECON: " + st.profile["hint"], "info")]
@@ -2226,6 +2228,7 @@ class Attract:
         self.now = clock or time.monotonic
         self.n = -1
         self.stage = self.runner = self.pilot = None
+        self.news = []                                   # what was said last: on the top line, over the menu
         self.last = self.now()
         self.next()
 
@@ -2270,7 +2273,12 @@ class Attract:
         W, H = scr.size()
         rows = self.runner.rows(W, H, scr.paint.depth, scr.unicode and scr.glyphs.get("half") == "▀")
         cfg = getattr(self.game.data, "config", None) or {}                # over it, the game's name: not a score
-        rows[0] = scr.paint.text([(str(cfg.get("title") or ""), "title"), ("  " + str(cfg.get("subtitle") or ""), "dim")], W)
+        top = [(str(cfg.get("title") or ""), "title")]
+        if self.news:
+            top += [("  " + "  ".join(t for t, _ in self.news), self.news[-1][1])]
+        else:
+            top += [("  " + str(cfg.get("subtitle") or ""), "dim")]
+        rows[0] = scr.paint.text(top, W)
         return rows
 
 
@@ -2289,6 +2297,7 @@ def play_menu(game, scene, keys=None, clock=None):
     if getattr(game, "wave_menu_open", None) == sid:
         return None                                      # it is open already, under what came back here
     game.wave_menu_open = sid
+    listen(game)
     got = screen = behind = None
     try:
         while not game.over and game.world.scene_id == sid:
@@ -2308,6 +2317,9 @@ def play_menu(game, scene, keys=None, clock=None):
                     if behind is None:
                         behind = Attract(game, spec.get("waves"), screen, spec.get("pilot"), clock)
                     behind.show_on(screen)
+                heard = news(game)
+                if heard:
+                    behind.news = heard                  # what came of the last choice, over the menu
                 try:
                     got = menus.over(screen, m, behind.rows, game.ui, dim=float(spec.get("dim", 0.5)),
                                      live=bool(behind.waves))
@@ -2370,6 +2382,42 @@ def tell_states(game, menu):
     return menu
 
 
+ROLES = {"success": "good", "good": "good", "warning": "alert", "alert": "alert", "error": "hurt", "danger": "hurt",
+         "hurt": "hurt", "info": "info", "hint": "dim"}
+
+
+def listen(game):
+    """From now on what the game says is kept too (``game.wave_news``, the last three lines), for the next
+    screen - a wave's intro, a menu over waves - to show: said between two of them, it would be written on
+    the screen of lines, which nobody sees. Once for a game."""
+    if getattr(game, "wave_news", None) is not None:
+        return
+    import re
+    game.wave_news = []
+    said = game.say
+
+    def say(text, role="default", **kw):
+        words, style = text, role
+        if isinstance(text, dict):
+            words, style = text.get("text", ""), text.get("style", role)
+        if isinstance(words, (list, tuple)):
+            words = " ".join(str(t) for t in words if t)
+        words = re.sub(r"\{/?[a-z_]*\}", "", str(words or "")).strip()
+        if words:
+            game.wave_news.append((words, ROLES.get(style, "text")))
+            del game.wave_news[:-3]
+        return said(text, role, **kw)
+    game.say = say
+
+
+def news(game):
+    """What was said since it was last asked (and no longer kept): ``[(text, role)]``."""
+    got = list(getattr(game, "wave_news", None) or [])
+    if got:
+        del game.wave_news[:]
+    return got
+
+
 def run_wave(game, sid, spec=None):
     """Play one wave of the game on its terminal (a picture, or typed lines) and keep what came of it in
     the world: ``vars["waves"][sid]``, the best score, the flag ``<sid>_won``. The stage, as it ended.
@@ -2380,6 +2428,7 @@ def run_wave(game, sid, spec=None):
     side = whole.get("side", "hold")
     stage = make(game.data, spec if spec is not None else sid, view=player_view(w, side),
                  formation=before.get("draft"), lead=player_lead(w), name=sid)
+    stage.news = news(game)
     if whole.get("music"):
         try:
             game.audio.music(whole["music"])
@@ -2408,6 +2457,7 @@ def play_scene(game, scene):
     """Play the wave of a CLIo scene, then go on with the story: the scene's (or the wave's) effects for a
     win or a loss; a loss with none ends the game."""
     from . import conditions
+    listen(game)
     sid = scene.get("wave")
     spec = spec_of(game.data, sid) or {}
     stage = run_wave(game, sid)
@@ -2442,6 +2492,7 @@ def play_campaign(game, scene):
     (or the scene's ``on_campaign_done``), and it can be taken again from the start. A step lost or left
     says its ``lost`` words and runs the scene's ``on_campaign_left`` (none: the game ends)."""
     from . import conditions
+    listen(game)
     cid, w, sid = scene.get("campaign"), game.world, game.world.scene_id
     camp = (getattr(game.data, "campaigns", None) or {}).get(cid) or {}
     steps = steps_of(camp)

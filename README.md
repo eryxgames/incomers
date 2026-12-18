@@ -93,8 +93,9 @@ python tools/build.py --zip dist/incomers-desktop.zip   # engine + game + launch
 section as its notes, and pushes both zips to itch.io with butler: channel `win-linux-mac` (unpack, `python
 incomers.py`) and channel `html5` (played in the browser). It needs the itch.io project to exist (`ITCH_PROJECT` in
 the workflow, now `eryxgames/incomers`) and the repository secret `BUTLER_API_KEY`; without the secret the itch.io
-step is skipped. From the Actions tab the workflow can be run by hand: it builds and tests, and keeps the zips,
-without releasing.
+step is skipped, with a warning. From the Actions tab the workflow can be run by hand: its first step says whether
+butler is set up (the secret is there, and itch.io takes it for the project), then it builds and tests and keeps the
+zips, without releasing. What goes on the itch.io page, and how, is in `itch/PAGE.md`.
 
 **itch.io**, by hand: make an HTML project, upload `incomers-html5.zip`, tick *This file will be played in the browser*
 and, under embed options, *SharedArrayBuffer support*. `index.html` goes straight to the game; with `?edit` it
@@ -111,6 +112,8 @@ tests/test_invaders.py      the wave engine's tests
 tests/test_incomers.py      the game's: every wave can be won and lost, the pictures fit, it plays on the web page
 tools/build.py              fetches CLIo at a pinned commit, adds the above, packs
 .github/workflows/          the release: a tag builds, tests, and pushes to GitHub and itch.io
+itch/                       the itch.io page: PAGE.md (field by field), page.html (its texts), pictures
+tools/itch_art.py           draws the cover, banner, embed image and GIFs from the game (needs Pillow)
 CHANGELOG.md                what each version brought (a release's notes are its section)
 docs/DESIGN.md              the rules and the numbers behind them
 ```

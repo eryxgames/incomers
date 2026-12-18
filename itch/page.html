@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>INCOMERS: text for the itch.io page</title>
+<style>
+  body { background: #06080c; color: #d6ecff; font: 15px/1.55 "DejaVu Sans", Arial, sans-serif; max-width: 52em; margin: 2em auto; padding: 0 1em; }
+  .how { background: #1a2330; color: #ffd84a; padding: .7em 1em; border-radius: 4px; font: 13px/1.5 "DejaVu Sans Mono", monospace; }
+  .box { border: 1px solid #34455c; border-radius: 6px; padding: .2em 1.4em 1em; margin: 1.2em 0 2.4em; background: #0b0b10; }
+  .label { color: #8a94a6; font: 12px "DejaVu Sans Mono", monospace; text-transform: uppercase; letter-spacing: .08em; margin: 2em 0 0; }
+  .gif { border: 1px dashed #ffd84a; color: #ffd84a; padding: .6em 1em; font: 13px "DejaVu Sans Mono", monospace; }
+  a { color: #40c8ff; }
+  code { color: #e8e8e0; }
+  h3, h4 { color: #ffffff; }
+</style>
+</head>
+<body>
+
+<p class="how">Open this file in a browser. For each box: select what is inside it, copy, and paste into the itch.io field
+named above it; the headings, bold and lists come along. The yellow dashed lines are where the GIFs go: pictures do not
+come along in a paste, so delete the line and put the GIF there with the editor's image button (files in <code>itch/</code>).</p>
+
+<p class="label">Description (Edit game → Details → Description)</p>
+<div class="box">
+
+<h4>INCOMERS is an invaders game for the terminal that you play from both sides: hold the platform against a formation
+that marches to a beat, or spend a requisition on the incomers and lead them down yourself.</h4>
+
+<p>It plays here in the browser, and on <strong>Windows</strong>, <strong>macOS</strong>, <strong>Linux</strong> and
+<strong>Android (in Termux)</strong> with Python 3.8 or newer. It is a prototype: six modules, and a story of three sets.</p>
+
+<p class="gif">▶ insert itch/hold.gif here</p>
+
+<h3>HOLD: you are the platform</h3>
+<p>The formation steps on a beat, and the beat quickens as its ranks thin. Your gun heats with every shot and locks when it
+runs too hot. An incomer left with nobody beside it breaks formation and comes for you. Some drop a mod when they go down:
+a new trigger, payload or barrel for your gun.</p>
+
+<h3>PACIFY: you send the incomers</h3>
+<p>Spend the requisition on a formation and set it out on the grid. Then lead it down: choose who fires, and give orders
+(Shift, Drop, Volley, Break) paid for in command. The platform is flown by a pilot with a habit, and recon tells you what
+it is.</p>
+<p>Or lead it <em>by hand</em> (a trial, under Options): the arrows move the whole formation, and Space fires the gun
+nearest over the platform.</p>
+
+<p class="gif">▶ insert itch/pacify.gif here</p>
+
+<h3>The story</h3>
+<p>IN/CO, the Instruction &amp; Neuro-Conditioning Office, trains exosoldiers in simulation. Your recruit set starts with
+you leading the column, seen from behind. What you send is kept on file. Please remain in formation. Survival is
+optional. Not an invasion. Enjoy the simulation.</p>
+
+<h3>What you get</h3>
+<ul>
+<li><strong>Story</strong>: a recruit set of three.</li>
+<li><strong>Simulator</strong>: six modules, three HOLD and three PACIFY, with your best score beside each.</li>
+<li>Seven kinds of incomer, each with one skill: Grunt, Shield, Bomber, Diver, Jammer, Carrier, Marker.</li>
+<li>Two platforms (a ship, and one on rails) and eight pickups for the gun.</li>
+<li>Three pilots to beat: the Sweeper, the Sniper and the Camper.</li>
+<li>The picture as half-block pixels, braille dots or letters, in colour or on a green, amber or white tube with scan
+lines.</li>
+</ul>
+
+<h3>Controls</h3>
+<ul>
+<li><strong>HOLD</strong>: ← → move (a tap is half a step; held, it slides). Space fires.</li>
+<li><strong>PACIFY, the draft</strong>: arrows move, Space sets down, Z takes back, 1-7 picks a kind, Enter launches.</li>
+<li><strong>PACIFY, the descent</strong>: ← → choose the leader, Space fires. 1 Shift, 2 Drop, 3 Volley, 4 Break.</li>
+<li><strong>By hand</strong>: ← → move the formation, Space fires, ↓ advances.</li>
+<li><strong>Anywhere</strong>: V changes the picture, Esc opens the menu. On a phone, the picture takes taps.</li>
+</ul>
+
+<h3>Make your own</h3>
+<p>INCOMERS runs on <a href="https://eryxgames.itch.io/clio">CLIo</a>, and the game itself is data. The incomers (their
+pictures and skills), the waves and the story are files you can change in CLIo's editor, in your browser:
+<code>python incomers.py --edit</code>.</p>
+<p>Apache-2.0. The source is on <a href="https://github.com/eryxgames/incomers">GitHub</a>.</p>
+
+</div>
+
+<p class="label">Install instructions (Edit game → Install instructions)</p>
+<div class="box">
+
+<h3>In the browser</h3>
+<p>Press <strong>Run game</strong>. The first start fetches Python for the web, a few megabytes. The fullscreen button
+under the frame gives the biggest picture.</p>
+
+<h3>Windows</h3>
+<p>Install Python 3.8 or newer from <a href="https://www.python.org/downloads/">python.org</a> (tick <em>Add python.exe to
+PATH</em>). Unpack <code>incomers-win-linux-mac.zip</code>, open the folder in Windows Terminal, and type
+<code>python incomers.py</code></p>
+
+<h3>macOS, Linux</h3>
+<p>Unpack it, and in a terminal: <code>python3 incomers.py</code></p>
+
+<h3>Android (Termux)</h3>
+<p><code>pkg install python</code>, unpack it with <code>unzip</code>, then <code>python incomers.py</code></p>
+
+<p><code>python incomers.py --help</code> lists the options: <code>--level h1</code> starts in a module,
+<code>--no-sound</code>, <code>--ascii</code> for terminals without Unicode.</p>
+
+</div>
+
+<p class="label">Devlog post (Devlog → Create new post; type: Release; cover: itch/banner.png)</p>
+<div class="box">
+
+<h3>INCOMERS 0.3.0: they're just incoming</h3>
+
+<p>INCOMERS is out as a prototype: an invaders game for the terminal that you play from both sides.</p>
+
+<p>In <strong>HOLD</strong> you are the platform under a formation that marches to a beat. In
+<strong>PACIFY</strong> you are the formation: spend a requisition on seven kinds of incomer, set them out on a grid, and
+lead them down against a pilot with a habit you can use. The <strong>Story</strong> is a recruit set of three that starts
+with you leading the column, seen from behind, and does not end where it starts.</p>
+
+<p>Two things are trials, and I would like to hear how they play:</p>
+<ul>
+<li><strong>PACIFY by hand</strong> (Options → PACIFY led → By hand). Instead of giving orders, you move the whole
+formation and fire its nearest gun. A step aside lets a shot through between two columns.</li>
+<li><strong>The balance.</strong> It was tuned by simulation, not yet by hands.</li>
+</ul>
+
+<p>It plays in the browser and in any terminal with Python 3.8 or newer, Termux included. Everything in it, the incomers'
+pictures and skills, the waves and the story, can be changed in the CLIo editor.</p>
+
+<p>Please remain in formation.</p>
+
+</div>
+
+</body>
+</html>
