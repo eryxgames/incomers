@@ -1,4 +1,4 @@
-# INCOMERS: design notes (prototype 0.5.0)
+# INCOMERS: design notes (prototype 0.6.0)
 
 ## The frame
 
@@ -192,6 +192,35 @@ over the guitars, the drums over both.
 All of it is notes for CLIo's synthesiser (22 kHz, one channel), so "epic" is in the writing and the drums, not in the
 sound of a real orchestra. If a recorded or sampled one is wanted later, a sound file can stand in for any part: a
 song's name in `music_sets` may be a file.
+
+## The hall of fame (0.6.0)
+
+Three letters, because three letters are a name one makes up, not one that one has: nothing personal is kept, and it
+is over in three keys. Those who want none get a consonant, a digit and a consonant, which is never a word.
+
+The house scores are the scripted players' own: the best the fliers do in each run (2,200 and 4,900) is the first
+place, and from there it goes down to what a first try brings. Seven of ten places are taken at the most, so a first
+run comes in whatever it is.
+
+A code is 60 bits: 4 for the season, 5 for the table, 1 won, 5 how far, 12 the day, 20 the score, and 13 of a check that
+covers the letters too. The bits are mixed, so two runs of a kind do not look alike. One wrong sign in some thousands
+would get by.
+
+### Scores of everyone, live
+
+What there is needs no server: codes in the comments, `tools/hall.py`, the next version. If the game is played enough to
+want more:
+
+| | What it takes | For | Against |
+| --- | --- | --- | --- |
+| Codes, as now | Nothing | No server, no data of anyone, works on a disk | New guests come with a new version |
+| **A small server** (a Cloudflare Worker with a table) | An account, some sixty lines, the code as what is sent | Live; the free plan's 100,000 requests a day are plenty | Somebody has to keep it, and throw out cheats |
+| A leaderboard service | An account there, its key in the game | Quick | The key can be read by everyone; the service can end |
+| GitHub: a score as an issue, a workflow that files it | A workflow | Free, open, can play the run again to check it | Players need a GitHub account |
+
+itch.io has no scores of its own. Whatever is chosen, a code is already the right thing to send. A score can be proven
+too: a wave is whole numbers and a seed, so a run is its keys, and plays again from them to the same score. The keys of
+five minutes are a few kilobytes: too long to type, short enough to send.
 
 ## PACIFY by hand (0.3.0, a trial)
 

@@ -5,11 +5,15 @@
 of waves played by the engine.
 
     python tools/itch_art.py                 all of them, into itch/
-    python tools/itch_art.py cover gif       some of them (cover, embed, banner, gif; "gif arcade": that one)
+    python tools/itch_art.py cover gif       some of them (cover, embed, banner, promo, gif; "gif arcade": that one)
 
     itch/cover.png        630 x 500   the cover (itch.io's recommended size): the title over a formation
     itch/embed.png        640 x 360   behind the "Run game" button of the page's game frame
     itch/banner.png       960 x 280   the page's header image
+    itch/social.png      1200 x 630   what a link to the page shows elsewhere (Metadata -> Promo images, with the next three)
+    itch/favicon.png      256 x 256   the browser's icon: one of them, 16 pixels wide, so it is exact at 32 and 16 too
+    itch/wide.png        2100 x 900   21:9, for a feature on itch.io's front page: no words in it, the logo is laid over it
+    itch/logo.png        1176 x 264   the title alone, transparent, with a dark edge: legible on black and on white
     itch/hold.gif         640 x 360   HOLD 2 played by a pilot (for the description)
     itch/pacify.gif       640 x 360   PACIFY 2 by hand, seen from behind (for the description)
     itch/arcade.gif       640 x 360   ARCADE, a sector of the long way (for the description and the devlog)
@@ -21,6 +25,7 @@ the engine as tools/build.py puts it together.
 from __future__ import annotations
 
 import os
+import random
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -73,6 +78,12 @@ class Canvas:
         for i in range(self.w * self.h // every):
             n = (i * 2654435761 + seed) & 0xffffffff
             self.dot(n % self.w, (n >> 8) % self.h, colour)
+
+    def scattered(self, every=80, seed=5):
+        """Stars without a pattern, some brighter: for a large sky."""
+        rng = random.Random(seed)
+        for _ in range(self.w * self.h // every):
+            self.dot(rng.randrange(self.w), rng.randrange(self.h), rng.choice(((22, 27, 38), (28, 34, 48), (28, 34, 48), (52, 62, 84))))
 
     def text(self, bits, x0, y0, colours, scale=1):
         for y, row in enumerate(bits):
@@ -150,6 +161,120 @@ def banner_img(banner, invaders, data):
     for x in range(0, 192, 3):
         cv.dot(x, 52, (90, 31, 36))
     return cv.img
+
+
+def dim(c, by):
+    return None if c is None else tuple(int(v * by + s * (1 - by)) for v, s in zip(rgb(c), (6, 8, 12)))
+
+
+def planet(cv, top, radius, lit=(64, 200, 255)):
+    """The top of a planet, over the whole width: a lit rim, dark under it."""
+    cx, rng = cv.w / 2.0, random.Random(3)
+    rough = {(x, y) for x in range(cv.w // 3 + 1) for y in range(cv.h // 2 + 1) if rng.random() < 0.1}
+    for x in range(cv.w):
+        y0 = int(round(top + radius - (radius * radius - (x + 0.5 - cx) ** 2) ** 0.5))
+        for y in range(max(0, y0), cv.h):
+            deep = y - y0
+            cv.dot(x, y, dim(lit, 0.9 if deep == 0 else 0.42 if deep == 1 else 0.24 if deep < 4 else 0.19 if (x // 3, y // 2) in rough else 0.13))
+
+
+def ranks(cv, invaders, data, rows):
+    """Ranks of them, the far ones small and dark: ``(letters, x, y, pitch, scale, light)`` each; scale 0 is their
+    small drawing."""
+    for r, (letters, x0, y, pitch, scale, light) in enumerate(rows):
+        for c, ch in enumerate(letters):
+            if ch not in LETTERS:
+                continue
+            frames = sprite_frames(invaders, data, LETTERS[ch], size=0 if scale else 1)
+            for yy, row in enumerate(frames[(r + c) % len(frames)]):
+                for xx, colour in enumerate(row):
+                    for dy in range(max(1, scale)):
+                        for dx in range(max(1, scale)):
+                            cv.dot(x0 + c * pitch + xx * max(1, scale) + dx, y + yy * max(1, scale) + dy, dim(colour, light))
+
+
+def ship_at(cv, invaders, data, x, y, scale):
+    ship = sprite_frames(invaders, data, name="platform_ship")[0]
+    for yy, row in enumerate(ship):
+        for xx, colour in enumerate(row):
+            for dy in range(scale):
+                for dx in range(scale):
+                    cv.dot(x + xx * scale + dx, y + yy * scale + dy, colour)
+
+
+def shot(cv, x, y, colour, w=2, h=5):
+    for dy in range(h):
+        for dx in range(w):
+            cv.dot(x + dx, y + dy, colour)
+
+
+def social(banner, invaders, data):
+    cv = Canvas(240, 126, 5, (6, 8, 12))
+    cv.scattered()
+    bits, ramp = title(banner, 4)
+    cv.text(bits, 30, 8, [ramp[y * 4 + 1] for y in range(len(bits))], 4)
+    cv.text(banner.line_bitmap("THEY'RE JUST INCOMING."), 64, 42, (138, 148, 166))
+    ranks(cv, invaders, data, [("gmgbgmgjgcgmgbgmgjgcgmg", 7, 53, 10, 0, 0.55), ("jggbgmcggsgbgj", 13, 63, 16, 1, 0.8),
+                               ("..gsdgjg", 16, 76, 27, 2, 1.0)])
+    planet(cv, 113, 520)
+    ship_at(cv, invaders, data, 30, 101, 2)
+    shot(cv, 40, 91, (255, 255, 240))
+    shot(cv, 40, 80, (255, 255, 240))
+    shot(cv, 171, 97, (255, 216, 74))
+    return cv.img
+
+
+def wide(banner, invaders, data):
+    cv = Canvas(350, 150, 6, (6, 8, 12))
+    cv.scattered()
+    ranks(cv, invaders, data, [("gmgbgsgjgcgdgmgbgsgjgcgdgmgbgsgjgc", 6, 10, 10, 0, 0.4), (".gsgmgbgjgcgsgdgmgbgsgjgcgdgmgbgsg", 6, 21, 10, 0, 0.5),
+                               ("....jgbgmgcgsgdgjgbgmg", 9, 33, 15, 1, 0.68), ("........gdgsgjgbgmgcgs", 9, 45, 15, 1, 0.8),
+                               ("......gsjgbg", 9, 59, 28, 2, 0.92), (".........gdg", 9, 79, 28, 2, 1.0)])
+    planet(cv, 126, 800)
+    ship_at(cv, invaders, data, 76, 112, 2)
+    for y in (100, 84, 66):
+        shot(cv, 86, y, (255, 255, 240))
+    for x, y in ((205, 84), (300, 104), (244, 108)):
+        shot(cv, x, y, (255, 216, 74))
+    return cv.img
+
+
+def favicon(invaders, data):
+    cv = Canvas(16, 16, 16, (6, 8, 12))
+    cv.stamp(sprite_frames(invaders, data, "grunt")[0], 2, 3)
+    for x in range(1, 16, 3):
+        cv.dot(x, 13, (150, 48, 54))                     # the line they are about to cross
+    return cv.img
+
+
+def logo(banner, invaders, data):
+    """The title, a dark edge round it: seen on white by the edge, on black by itself."""
+    px = 24
+    bits = banner.line_bitmap("INCOMERS")
+    ramp = banner.ramp(banner.PALETTES["ice"][0], len(bits))
+    w, h = len(bits[0]) + 4, len(bits) + 4
+    dots = {(2 + x, 2 + y): rgb(ramp[y]) for y, row in enumerate(bits) for x, on in enumerate(row) if on}
+    img = Image.new("RGBA", (w * px, h * px), (0, 0, 0, 0))
+    edge = px // 2
+    # the edge goes through the letters too: what is open in them (C, O) would else be as white as they are, on white
+    word, start = [any(row[x] for row in bits) for x in range(len(bits[0]))] + [False], None
+    under = set(dots)
+    for x, on in enumerate(word):
+        if on and start is None:
+            start = x
+        elif not on and start is not None:
+            for y, row in enumerate(bits):
+                lit = [i for i in range(start, x) if row[i]]
+                under |= {(2 + i, 2 + y) for i in range(min(lit), max(lit) + 1)}
+            for i in range(start, x):
+                lit = [y for y, row in enumerate(bits) if row[i]]
+                under |= {(2 + i, 2 + y) for y in range(min(lit), max(lit) + 1)}
+            start = None
+    for x, y in under:
+        img.paste((6, 8, 12, 255), (x * px - edge, y * px - edge, x * px + px + edge, y * px + px + edge))
+    for (x, y), c in dots.items():
+        img.paste(c + (255,), (x * px, y * px, x * px + px, y * px + px))
+    return img
 
 
 def frame_of(invaders, stage, data, cols=160, rows=45):
@@ -253,7 +378,7 @@ def gifs(invaders, data, which=("hold", "pacify", "arcade")):
 
 
 def main(argv):
-    which = set(argv) or {"cover", "embed", "banner", "gif"}
+    which = set(argv) or {"cover", "embed", "banner", "promo", "gif"}
     os.makedirs(OUT, exist_ok=True)
     banner, invaders, data = engine()
     made = []
@@ -266,6 +391,11 @@ def main(argv):
     if "banner" in which:
         banner_img(banner, invaders, data).save(os.path.join(OUT, "banner.png"))
         made.append("banner.png")
+    if "promo" in which:
+        for name, img in (("social.png", social(banner, invaders, data)), ("wide.png", wide(banner, invaders, data)),
+                          ("favicon.png", favicon(invaders, data)), ("logo.png", logo(banner, invaders, data))):
+            img.save(os.path.join(OUT, name))
+            made.append(name)
     if "gif" in which:
         only = [w for w in ("hold", "pacify", "arcade") if w in which] or ("hold", "pacify", "arcade")
         for name, n, colours in gifs(invaders, data, only):

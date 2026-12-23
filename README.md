@@ -19,7 +19,7 @@ arcade, a sector of pickets and drones, and the planet](docs/variants.png)
 A conditioning simulation by IN/CO, the Instruction & Neuro-Conditioning Office. Please remain in formation.
 Survival is optional. Not an invasion. Enjoy the simulation.
 
-This is a prototype (0.5.0): six modules, a story of three sets, two arcade runs, seven kinds of incomer, two
+This is a prototype (0.6.0): six modules, a story of three sets, two arcade runs, seven kinds of incomer, two
 platforms, five pilots, five kinds of cover, seven soundtracks.
 
 - **Story**: a recruit set. It starts in PACIFY, seen from behind: your column is at the foot of the screen and
@@ -27,6 +27,7 @@ platforms, five pilots, five kinds of cover, seven soundtracks.
 - **Simulator**: any module, in any order.
 - **Arcade**: *One incomer*, three sectors and a planet; *The long way*, seven sectors and three planets. Whoever
   lands on a planet on the way comes back up, and somebody from there comes along.
+- **Hall of fame**: a table for each run and module. See below.
 - **Test lab**: variants on trial, to compare. *Cover* puts bunkers, a wall, a city, a mending wall or a convoy
   between the platform and the incomers, in every module (it stays until you set it back); *Arcade: to grow*
   changes how others join, in both runs: depots, calling in, docking, gates.
@@ -36,6 +37,19 @@ platforms, five pilots, five kinds of cover, seven soundtracks.
 The console's menus lie over a wave that plays itself, and what you change under *Options* shows behind them at
 once: the picture in half blocks, braille dots or letters, in colour or on a green, amber or white tube, with scan
 lines, and PACIFY from above or from behind.
+
+## The hall of fame
+
+A run or a module that ends with a score good enough asks for three letters; *Tab* lets IN/CO pick them. The tables have
+the house in them from the start (pilots for HOLD, incomers for the rest) and some free places.
+
+**Other players come in by code.** Under each table stands the code of your best run there, such as
+`KX7-M781-77R5-Z9CR`. *C* copies it. Give it away, in the comments of the itch.io page for instance; whoever puts it in
+(*E*) has you in their table. Codes that the author adds with `tools/hall.py` come with the next version, for everyone.
+A code's check finds a wrong sign, not a cheat.
+
+The hall is kept on your computer, or in your browser, and with it what you chose under *Options* and how far you are in
+the story. A run under one of the Test lab's covers does not count.
 
 ## The soundtracks
 
@@ -109,7 +123,7 @@ The game is data: `games/incomers/`.
 | `menus.json` | The console: Story, Simulator, Arcade, Test lab, Options (in CLIo's `terminal` look; `"look"` there changes it: `bar`, `line`, `cards`, `ring`, `wheel`). |
 | `scenes.json` | The console scene (`wave_menu`: the menu, and the waves that play behind it), the story's scene (`campaign`), and what follows each wave. |
 | `music.json` | The songs, as notes and instruments (written by `soundtrack/make.py`, below). |
-| `sounds.json`, `texts.json`, `game.json` | Sounds, the words, the game's own settings, and the soundtracks (`music_sets`: which song plays when; `music_melody`: with how much of its melody, where a wave's own `melody` does not say). |
+| `sounds.json`, `texts.json`, `game.json` | Sounds, the words, the game's own settings, the hall of fame (`invaders.hall`), and the soundtracks (`music_sets`: which song plays when; `music_melody`: with how much of its melody, where a wave's own `melody` does not say). |
 
 ```
 python incomers.py --edit          # the CLIo editor, a page in your browser: forms for all of it, a pixel editor
@@ -128,6 +142,11 @@ python tools/build.py --test                            # the wave engine's test
 python tools/build.py --web dist/incomers-html5.zip     # the upload for itch.io (plays in the browser)
 python tools/build.py --web dist/own.zip --player clio  # the same in CLIo's own terminal (docs/TERMINAL.md)
 python tools/build.py --zip dist/incomers-desktop.zip   # engine + game + launcher, to unpack and play
+```
+
+```
+python tools/hall.py KX7-M781-77R5-Z9CR ...             # players' codes into the game's hall of fame (or a text with
+                                                        # codes in it: python tools/hall.py < comments.txt)
 ```
 
 The songs come from `soundtrack/`: `python soundtrack/make.py --eigenchip PATH` writes `music.json` from the tunes, and
@@ -156,18 +175,20 @@ games/incomers/             the game (data only)
 engine/invaders.py          the wave engine: a new kind of CLIo scene ("wave"), written to go into CLIo
 engine/bricks.py            what stands between the two sides (a wave's cover)
 engine/voyage.py            the way to a wave through space (the arcade)
+engine/hall.py              the hall of fame: tables, letters, codes
 engine/editor/web/term.mjs  CLIo's own terminal for a web page (docs/TERMINAL.md), of no game in particular
 patches/clio-waves.patch    the lines that tell CLIo's loader, scenes, editor and guide about waves
 patches/clio-music.patch    soundtracks: a player's choice of music, songs worked out in the background
 patches/clio-terminal.patch the play page's switch between the two terminals, and its start from a disk
 soundtrack/                 the tunes, what makes songs of them, and the browser's sound files (baked/)
 tests/test_invaders.py      the wave engine's tests; test_voyage.py: cover and voyages; test_term.py: the terminal;
-                            test_soundtracks.py: the music
+                            test_soundtracks.py: the music; test_hall.py: the hall of fame
 tests/test_incomers.py      the game's: every wave can be won and lost, the pictures fit, it plays on the web page
 tools/build.py              fetches CLIo at a pinned commit, adds the above, packs
 .github/workflows/          the release: a tag builds, tests, and pushes to GitHub and itch.io
-itch/                       the itch.io page: PAGE.md (field by field), page.html (its texts), pictures
-tools/itch_art.py           draws the cover, banner, embed image and GIFs from the game (needs Pillow)
+itch/                       the itch.io page: PAGE.md (field by field), page.html (its texts), SHARE.md (posts), pictures
+tools/itch_art.py           draws the cover, banner, promo images and GIFs from the game (needs Pillow)
+tools/hall.py               players' codes into the game's hall of fame
 CHANGELOG.md                what each version brought (a release's notes are its section)
 docs/DESIGN.md              the rules and the numbers behind them
 docs/variants.png           the picture above

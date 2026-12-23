@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 7f8ef29..65356a8 100644
+index 7f8ef29..938d3cf 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -5,6 +5,41 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
+@@ -5,6 +5,46 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
  ## Unreleased
  
  ### Added
@@ -39,13 +39,18 @@ index 7f8ef29..65356a8 100644
 +  player chooses. A wave's music follows it (`play`, `rush`, `fly`, `planet`).
 +- **A song with its melody, with it far off, or without it** (`melody` of a song, a wave and a soundtrack;
 +  `music_melody` of the game and of the player): the same music, darker or brighter.
++- **A hall of fame for waves** (`hall` in the game's `invaders`; engine/hall.py): a table for each, three letters, a
++  code that carries a score to another player's table, and what a player chose kept from one visit to the next.
++- In the browser: the buttons on the page after a game were not to be clicked with xterm.js, which lays a canvas for
++  links over them. A program can put text on the clipboard (OSC 52). A pack with one game says so at its end, and
++  lists no others.
 +- Long songs are made by a second Python that yields to the game, once, and kept at one level: a change
 +  of the music's volume no longer makes them again.
  - **What a hero comes by is his to take up first** (`engine/realms/outfit.py`). Gear or a mount
    an effect gives while a hero is acting is offered to him there and then, with what it gives
    beside what he has; taken up, what he had goes to the hold. Left to himself he takes what is
 diff --git a/docs/AUTHORING.md b/docs/AUTHORING.md
-index 0ac622b..45b1311 100644
+index 0ac622b..90360c5 100644
 --- a/docs/AUTHORING.md
 +++ b/docs/AUTHORING.md
 @@ -891,6 +891,42 @@ pressure plate goes down or comes up, `lift` when a lift rides. Add or replace t
@@ -91,7 +96,7 @@ index 0ac622b..45b1311 100644
  ### Sound sets
  
  A game can have more than one set of sound effects. Every `sounds.NAME.json` in the game's folder is a set
-@@ -3062,6 +3098,199 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
+@@ -3062,6 +3098,224 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
  
  `--level ID` starts a game at the scene that plays stage ID, as for levels.
  
@@ -270,6 +275,31 @@ index 0ac622b..45b1311 100644
 +goes to the scene says it beside its name ("set 2 of 3", "passed"), as one that goes to a
 +wave's scene says the best score there.
 +
++**A hall of fame.** Waves have scores, and a game that says so in its `game.json` keeps the best of them:
++
++```json
++"invaders": {"hall": {
++  "boards": ["arcade", "h1"],
++  "house":  {"arcade": [["ACE", 2400, 1], ["SLP", 150]]},
++  "guests": ["KX7-M781-77R5-Z9CR"],
++  "season": 1,
++  "keep":   ["music_set", "campaigns"],
++  "office": "the house"}}
++```
++
++`boards` are the waves with a table of ten. A wave won or lost with a score that comes into its table asks for three
++letters (`office` gives some to those who want none of their own). `house` is who is there from the start: letters,
++score, 1 if it was won; leave a few places free, so that a first run comes in. An item of the `wave_menu` with the
++`id` `hall` and no effects opens it.
++
++Every run in it has a **code** of its letters and twelve signs: board, score, how it went, the day, and a check. Put into
++another player's hall (E there) it stands in their table as a guest; codes in `guests` come with the game. There is no
++server, and the check finds a slip, not a cheat. A code counts the boards, so a new one goes to the end of `boards`;
++when scores change their worth, raise `season` (to 15 at the most), and older codes are turned away.
++
++`keep` are variables that outlast a visit: a choice in the menus, the progress of a campaign. All of it is in `hall.dat`
++beside the saved games, which the browser keeps too.
++
 +**A menu over waves.** A scene with `"wave_menu": {"menu": "front", "waves": ["h2", "h1"], "pilot":
 +"ace"}` shows that menu of `menus.json` over those waves playing themselves, in turn, for as long
 +as the game is in the scene: what is chosen runs its effects and the menu is back when they are
@@ -359,43 +389,10 @@ index 6c02c05..115275e 100644
  
  class EditorError(Exception):
 diff --git a/engine/game.py b/engine/game.py
-index 35179ac..bcf28d1 100644
+index 35179ac..195fba2 100644
 --- a/engine/game.py
 +++ b/engine/game.py
-@@ -775,8 +775,32 @@ class Game(Actions):
-                 return entry[key]
-         return sc.get(key)
- 
-+    def soundtrack(self):
-+        """The soundtrack in use, ``(name, {track name: track})``: of the game's ``music_sets`` the one the player
-+        chose (``music_set`` in the world's variables), else the game's own choice (``music_set`` in game.json)."""
-+        sets = self.cfg.get("music_sets") if isinstance(self.cfg.get("music_sets"), dict) else {}
-+        for name in (self.world.vars.get("music_set"), self.cfg.get("music_set")):
-+            if isinstance(sets.get(name), dict):
-+                return name, sets[name]
-+        return None, {}
-+
-+    def tune_in(self):
-+        """From now on the names of tracks mean what the soundtrack in use has for them. True if that is another."""
-+        _, tracks = self.soundtrack()
-+        names = {k: v for k, v in tracks.items() if k not in ("name", "about", "melody") and v}
-+        # how much of the melody is heard: as the player will have it, else as the soundtrack must have it, else as
-+        # whoever asks for the track says (a wave), else as the game is
-+        chosen = self.world.vars.get("music_melody")
-+        always = chosen if chosen in ("full", "low", "none") else tracks.get("melody")
-+        new = (names, always, self.cfg.get("music_melody"))
-+        if new == (self.audio.music_names, self.audio.melody_always, self.audio.melody):
-+            return False
-+        self.audio.music_names, self.audio.melody_always, self.audio.melody = new
-+        return True
-+
-     def resume_music(self):
-         sc = self.world.scene
-+        self.tune_in()
-         # what generated music is played on and how it is laid out: the scene's choice, else the game's
-         self.audio.music_sound = sc.get("music_sound") or self.cfg.get("music_sound") or "chip"
-         self.audio.music_form = sc.get("music_form") or self.cfg.get("music_form") or None
-@@ -817,6 +841,18 @@ class Game(Actions):
+@@ -817,6 +844,18 @@ class Game(Actions):
              from . import arcade                         # so does an arcade stage, in real time
              arcade.play_scene(self, sc)
              return True
@@ -414,7 +411,7 @@ index 35179ac..bcf28d1 100644
          if sc.get("skirmish") and not self.over and w.scene_id == sid:
              from . import rts                            # and a skirmish (real-time strategy)
              rts.play_scene(self, sc)
-@@ -1128,9 +1164,9 @@ class Game(Actions):
+@@ -1128,9 +1167,9 @@ class Game(Actions):
          cfg = self.cfg
          jump = self.settings.get("start_level")
          if jump:                                         # --level ID: straight to the scene that plays it
@@ -426,7 +423,7 @@ index 35179ac..bcf28d1 100644
              else:
                  self.started = True
                  self.set_difficulty(self.difficulty_request)
-@@ -1380,6 +1416,18 @@ class Game(Actions):
+@@ -1380,6 +1419,18 @@ class Game(Actions):
              from . import arcade
              arcade.play_scene(self, self.world.scene)
              return True

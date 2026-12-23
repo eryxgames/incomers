@@ -37,8 +37,9 @@ CLIO_PIN = "22894e7b2ed3131e1d061db771b6cde556d652ca"     # CLIo main: what the 
 BUILD = os.path.join(ROOT, "build", "clio")
 GAME = "incomers"
 STAMP = ".incomers-build"
-OVERLAY = ("engine/invaders.py", "engine/bricks.py", "engine/voyage.py", "engine/editor/web/term.mjs",
-           "tests/test_invaders.py", "tests/test_voyage.py", "tests/test_term.py", "tests/test_soundtracks.py")
+OVERLAY = ("engine/invaders.py", "engine/bricks.py", "engine/voyage.py", "engine/hall.py", "engine/editor/web/term.mjs",
+           "tests/test_invaders.py", "tests/test_voyage.py", "tests/test_term.py", "tests/test_soundtracks.py",
+           "tests/test_hall.py")
 PATCHES = ("clio-waves.patch", "clio-music.patch", "clio-terminal.patch")      # see README.md
 LEFT_OUT = shutil.ignore_patterns(".git", "__pycache__", "*.pyc", "build", "dist", "saves", ".editor-backup")
 
@@ -347,7 +348,8 @@ def web(out, player="xterm"):
                     raise SystemExit("play.mjs has changed: its list of games (%s) was not found." % known)
                 if page.count(PLAYERS["xterm"]) != 1:
                     raise SystemExit("play.mjs has changed: its choice of terminal was not found.")
-                page = page.replace(known, '%s %s: "INCOMERS",' % (known, GAME))
+                rest = page.index("}", page.index(known))              # (this one alone: there are no others in the zip)
+                page = page[:page.index(known)] + '%s %s: "INCOMERS" ' % (known, GAME) + page[rest:]
                 dst.writestr(item, page.replace(PLAYERS["xterm"], PLAYERS[player]))
                 data = page.replace(PLAYERS["xterm"], PLAYERS["clio"])     # (from a disk: always CLIo's own terminal)
             else:
@@ -404,7 +406,7 @@ def test():
     put_game(tree)
     shutil.copyfile(os.path.join(ROOT, "tests", "test_incomers.py"), os.path.join(tree, "tests", "test_incomers.py"))
     return subprocess.call([sys.executable, "-m", "unittest", "tests.test_invaders", "tests.test_voyage",
-                            "tests.test_term", "tests.test_soundtracks", "tests.test_incomers"], cwd=tree,
+                            "tests.test_term", "tests.test_soundtracks", "tests.test_hall", "tests.test_incomers"], cwd=tree,
                            env=dict(os.environ, INCOMERS_REPO=ROOT))
 
 

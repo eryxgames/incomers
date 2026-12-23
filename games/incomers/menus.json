@@ -148,6 +148,11 @@
     ]
    },
    {
+    "id": "hall",
+    "label": "Hall of fame",
+    "hint": "The best of each run and module, three letters each. Give away the code of yours, and put in another pilot's."
+   },
+   {
     "id": "lab",
     "label": "Test lab",
     "title": "Test lab",

@@ -44,7 +44,7 @@ same keys at the same ticks play it the same way.
 """
 from __future__ import annotations
 
-from . import bricks
+from . import bricks, hall as halls
 from .arcade import clamp, colour, sign
 from .realtime import RATE, Controls
 
@@ -2178,6 +2178,17 @@ class Runner:
         W, H = scr.size()
         return self.rows(W, H, scr.paint.depth, scr.unicode and scr.glyphs.get("half") == "▀")
 
+    def picture(self, term):
+        """The rows of the wave as it stands with no banner over them: what is behind a card once it is over."""
+        from .frame import Screen
+        scr = self.screen = self.screen or Screen(term, None, {}, False)
+        W, H = scr.size()
+        lines, self.view.banner = self.view.banner, lambda: []
+        try:
+            return self.rows(W, H, scr.paint.depth, scr.unicode and scr.glyphs.get("half") == "▀")
+        finally:
+            self.view.banner = lines
+
     def step(self, c):
         st = self.stage
         if c.hit("v") and not st.result:                 # the picture another way (it changes nothing of the wave)
@@ -2546,6 +2557,7 @@ def play_menu(game, scene, keys=None, clock=None):
     if getattr(game, "wave_menu_open", None) == sid:
         return None                                      # it is open already, under what came back here
     game.wave_menu_open = sid
+    hall = halls.of(game)
     game.world.vars.pop("wave_listen", None)
     listen(game)
     got = screen = behind = None
@@ -2556,6 +2568,8 @@ def play_menu(game, scene, keys=None, clock=None):
                 game.say("There is no menu called '%s'." % name, "error")
                 break
             tell_states(game, m)
+            if hall is not None:
+                hall.remember(game.world)
             if not framed(game) and keys is None:
                 got = menus.show(game.ui, m)
                 if got is None:
@@ -2583,6 +2597,12 @@ def play_menu(game, scene, keys=None, clock=None):
             if got.id == "quit":
                 game.over = "quit"
                 break
+            if got.id == "hall" and not got.effects:     # the hall of fame, over the same picture
+                if screen is not None:
+                    halls.visit(game, screen, behind.rows)
+                else:
+                    halls.lines(game, game.term.line, typed_reader(game.term))
+                continue
             if got.effects:
                 if screen is not None:
                     screen.stop()
@@ -2590,6 +2610,8 @@ def play_menu(game, scene, keys=None, clock=None):
                 conditions.run(got.effects, game)
     finally:
         game.wave_menu_open = None
+        if hall is not None:
+            hall.remember(game.world)
         if screen is not None:
             screen.stop()
     return got
@@ -2687,20 +2709,33 @@ def run_wave(game, sid, spec=None):
     if framed(game):
         play_frame(stage, term, game.audio, game=game, touch=settings.get("touch"))
     else:
-        def read(prompt):
-            try:
-                return term.read(prompt)
-            except Exception as e:
-                if e.__class__.__name__ == "QuitGame":
-                    return None
-                raise
-        play_text(stage, term.line, read)
+        play_text(stage, term.line, typed_reader(term))
     w.vars.setdefault("waves", {})[sid] = stage.stats()
     if stage.result == "won":
         best = w.vars.setdefault("wave_best", {})
         w.flags["%s_won" % sid] = True
         best[sid] = max(best.get(sid, 0), stage.score)
+    run = halls.after_wave(game, sid, stage, counts=bricks.player_cover(w) is None) if spec is None else None
+    if run and framed(game):
+        behind = Runner(stage, None, None, game.data)
+        halls.visit(game, None, lambda: behind.picture(term), run)
+    elif run:
+        halls.lines(game, term.line, typed_reader(term), run)
+    if halls.of(game) is not None:
+        halls.of(game).remember(w)
     return stage
+
+
+def typed_reader(term):
+    """What asks for a typed line: None once there are no more."""
+    def read(prompt):
+        try:
+            return term.read(prompt)
+        except Exception as e:
+            if e.__class__.__name__ == "QuitGame":
+                return None
+            raise
+    return read
 
 
 def play_scene(game, scene):
@@ -2790,7 +2825,7 @@ def play_campaign(game, scene):
 # --------------------------------------------------------------------------- #
 def problems(data):
     """What is wrong with a game's invaders and waves (for --check)."""
-    out = []
+    out = halls.problems(data)
     waves = getattr(data, "waves", None) or {}
     raw = getattr(data, "invaders", None) or {}
     sprites = getattr(data, "sprites", None) or {}

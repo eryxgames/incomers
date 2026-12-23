@@ -258,3 +258,43 @@ index c8ba691..219682c 100644
 +if __name__ == "__main__":
 +    import sys as _sys
 +    _sys.exit(main(_sys.argv[1:]))
+diff --git a/engine/game.py b/engine/game.py
+index 35179ac..195fba2 100644
+--- a/engine/game.py
++++ b/engine/game.py
+@@ -775,8 +775,35 @@ class Game(Actions):
+                 return entry[key]
+         return sc.get(key)
+ 
++    def soundtrack(self):
++        """The soundtrack in use, ``(name, {track name: track})``: of the game's ``music_sets`` the one the player
++        chose (``music_set`` in the world's variables), else the game's own choice (``music_set`` in game.json)."""
++        sets = self.cfg.get("music_sets") if isinstance(self.cfg.get("music_sets"), dict) else {}
++        for name in (self.world.vars.get("music_set"), self.cfg.get("music_set")):
++            if isinstance(sets.get(name), dict):
++                return name, sets[name]
++        return None, {}
++
++    def tune_in(self):
++        """From now on the names of tracks mean what the soundtrack in use has for them. True if that is another."""
++        if isinstance(self.cfg.get("invaders"), dict) and self.cfg["invaders"].get("hall"):
++            from . import hall                           # (the one chosen on another day, where that is remembered)
++            hall.of(self)
++        _, tracks = self.soundtrack()
++        names = {k: v for k, v in tracks.items() if k not in ("name", "about", "melody") and v}
++        # how much of the melody is heard: as the player will have it, else as the soundtrack must have it, else as
++        # whoever asks for the track says (a wave), else as the game is
++        chosen = self.world.vars.get("music_melody")
++        always = chosen if chosen in ("full", "low", "none") else tracks.get("melody")
++        new = (names, always, self.cfg.get("music_melody"))
++        if new == (self.audio.music_names, self.audio.melody_always, self.audio.melody):
++            return False
++        self.audio.music_names, self.audio.melody_always, self.audio.melody = new
++        return True
++
+     def resume_music(self):
+         sc = self.world.scene
++        self.tune_in()
+         # what generated music is played on and how it is laid out: the scene's choice, else the game's
+         self.audio.music_sound = sc.get("music_sound") or self.cfg.get("music_sound") or "chip"
+         self.audio.music_form = sc.get("music_form") or self.cfg.get("music_form") or None

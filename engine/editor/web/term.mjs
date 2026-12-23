@@ -466,6 +466,8 @@ export class ClioTerminal {
     this.options = Object.assign({ fontSize: 15, theme: { background: "#0b0b10", foreground: "#d6ecff" }, crt: false, dots: "round", painter: "auto" }, options);
     this.grid = new Grid(80, 24, this.options.theme);
     this.on = { data: [], resize: [], title: [] };
+    this.oscs = new Map();                                  // what the page does for a program (52: the clipboard), as xterm.js has it
+    this.parser = { registerOscHandler: (n, f) => { this.oscs.set(n, f); return { dispose: () => this.oscs.delete(n) }; } };
     this.kitty = [];                                       // the keyboard as programs asked for it, one on another
     this.tracking = null;
     this.held = new Set();
@@ -486,7 +488,12 @@ export class ClioTerminal {
   // what the grid asks of its host
   bell() {}
   answer(text) { this.send(text); }
-  osc(text) { const m = /^[02];(.*)$/s.exec(text); if (m) for (const f of this.on.title) f(m[1]); }
+  osc(text) {
+    const m = /^(\d+);(.*)$/s.exec(text);
+    if (!m) return;
+    if (m[1] === "0" || m[1] === "2") for (const f of this.on.title) f(m[2]);
+    else if (this.oscs.has(+m[1])) this.oscs.get(+m[1])(m[2]);
+  }
   keyboard(lead, n) {
     if (lead === ">") this.kitty.push(n);
     else if (lead === "<") this.kitty.splice(-(n || 1));

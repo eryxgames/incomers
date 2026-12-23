@@ -7,6 +7,7 @@ Run from the CLIo tree the game is built into: ``python tools/build.py --test``.
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -386,6 +387,32 @@ class TrialTests(unittest.TestCase):
             while not st.result and st.tick < 20 * 400:
                 st.step(Controls(st.tick, (), ["enter"] if st.phase == "draft" else ()))
             self.assertEqual(st.result, "lost", way)
+
+
+class HallTests(unittest.TestCase):
+    """The hall of fame: a table for every run and module, with somebody in it to beat, and room for a beginner."""
+    @classmethod
+    def setUpClass(cls):
+        cls.data = GameData(GAME)
+
+    def test_its_tables(self):
+        from engine import hall
+        self.assertEqual(hall.problems(self.data), [])
+        with tempfile.TemporaryDirectory() as d:
+            h = hall.Hall(self.data, d)
+            self.assertEqual(sorted(h.boards), sorted(self.data.waves))
+            self.assertEqual(h.boards[:8], ["arcade", "arcade_long", "h1", "h2", "h3", "p1", "p2", "p3"])   # (codes count on it)
+            for b in h.boards:
+                table = h.table(b)
+                scores = [e["score"] for e in table]
+                self.assertEqual(scores, sorted(set(scores), reverse=True), b)
+                self.assertLess(len(table), hall.PLACES, b)                                  # a first run comes in, whatever it is
+                self.assertEqual(h.place(b, 1), len(table) + 1, b)
+
+    def test_its_way_in(self):
+        items = self.data.menus["front"]["items"]
+        self.assertEqual([i["id"] for i in items], ["story", "arcade", "simulator", "hall", "lab", "options", "quit"])
+        self.assertNotIn("wave_cover", self.data.config["invaders"]["hall"]["keep"])         # (no run counts under it)
 
 
 class SoundtrackTests(unittest.TestCase):

@@ -60,12 +60,18 @@ butler's documentation), so the *played in the browser* tick is set once, after 
 
 | Where | File | Size |
 | --- | --- | --- |
-| Cover image (Edit game) | `cover.png` | 630 × 500, itch.io's recommended size |
+| Cover image (Edit game) | `cover.png`, or `posts/incomers-cover-630x500.png` (the trooper) | 630 × 500, itch.io's recommended size |
 | Screenshots (Edit game), in this order | `screenshots/`: 01, 08, 02, 03, 09, 04, 05, 06, 07 (a side each early on) | 1920 × 1080 each |
 | Banner (Edit theme → Banner) | `banner.png` | 960 × 280 |
 | Background of the *Run game* panel (Edit theme, the embed's background image) | `embed.png` | 640 × 360 |
 | In the description | `hold.gif`, `pacify.gif`, `arcade.gif` | 640 × 360 |
 | Devlog post | `banner.png` as its cover, `arcade.gif` in the text | |
+| Social media image (Metadata → Promo images) | `posts/incomers-social-1200x630.png` (the trooper), or `social.png` (the incomers alone) | 1200 × 630, the size links are shown at (1.91:1) |
+| Favicon (Metadata → Promo images) | `favicon.png` | 256 × 256, on a grid of 16, so exact at 32 and 16 |
+| Wide cover (Metadata → Promo images) | `wide.png` | 2100 × 900, 21:9; no words in it, as itch.io lays the logo over it |
+| Logo (Metadata → Promo images) | `logo.png` | 1176 × 264, transparent, with a dark edge |
+
+Posts for elsewhere are in `SHARE.md`.
 
 The screenshots are the web build in Chrome at 1920 × 1080, the size where the 11 × 8 sprites are drawn:
 

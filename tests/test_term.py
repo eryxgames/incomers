@@ -140,6 +140,13 @@ class PageTests(unittest.TestCase):
         self.assertIn('"runPythonAsync"', worker)
         self.assertIn("WebAssembly.Suspending", self.read("play.mjs"))
 
+    def test_at_the_end_the_page_can_be_clicked(self):
+        page, script = self.read("play.html"), self.read("play.mjs")
+        self.assertRegex(page, r"#screen \{[^}]*isolation: isolate")       # xterm.js lays a canvas over all it can reach
+        self.assertIn("ALONE ? [[", script)                                # one game in the pack: no list of others
+        self.assertIn("registerOscHandler(52", script)                     # and a code can be copied out of it
+        self.assertIn("registerOscHandler", self.read("term.mjs"))
+
     def test_opened_from_a_disk_the_game_starts_once(self):
         page, script = self.read("play.html"), self.read("play.mjs")
         self.assertIn('location.protocol === "file:"', page)       # local.js starts it, with the files...

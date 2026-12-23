@@ -3,6 +3,22 @@
 Notable changes to INCOMERS. A tag `vX.Y.Z` with a section here is released by
 `.github/workflows/release.yml` (GitHub, and itch.io).
 
+## 0.6.0 - 2026-12-23
+
+A hall of fame, and buttons that can be pressed.
+
+- **Hall of fame**: a table for both arcade runs and all six modules. Three letters for whoever comes in, your own or
+  ones that IN/CO picks. The house is in it already, and there is room for a first run.
+- **Codes**: every run in it has one, such as `KX7-M781-77R5-Z9CR`. Give it to somebody (C copies it) and put in
+  theirs (E): they stand in your table as guests. `tools/hall.py` puts codes into the game itself, for everyone.
+- **What you chose stays**: scores, the story's progress, the soundtrack and the picture are there on the next visit.
+  Until now a browser forgot them all when the page was closed.
+- **The buttons after a game in the browser work.** With xterm.js they lay under an invisible layer of the terminal and
+  took no click. *Play again* also takes Enter now. In place of *All games* and *Back*, which led nowhere here, there is
+  a way into the editor.
+- For the itch.io page: a social image, a wide cover, an icon and a logo (`tools/itch_art.py promo`), and pictures
+  and texts for sharing (`itch/posts/`, `itch/SHARE.md`).
+
 ## 0.5.0 - 2026-12-23
 
 A longer way through space, and music to go there with.
