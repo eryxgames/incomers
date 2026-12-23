@@ -44,6 +44,7 @@ same keys at the same ticks play it the same way.
 """
 from __future__ import annotations
 
+from . import bricks
 from .arcade import clamp, colour, sign
 from .realtime import RATE, Controls
 
@@ -168,6 +169,7 @@ SOUNDS = {"march": ("march", "step"), "shoot": ("shoot", "tick"), "enemy_shoot":
           "die": ("die", "lose"), "pickup": ("pickup", "pickup"), "overheat": ("overheat", "locked"),
           "land": ("land", "alarm"), "rogue": ("rogue", "special"), "blast": ("blast", "explosion"),
           "clear": ("clear", "win"), "place": ("place", "select"), "no": ("no", "error"),
+          "brick": ("brick", "tick"), "fall": ("fall", "explosion"),
           "signal": ("signal", "power"), "launch": ("launch", "teleport")}
 
 # A picture for a kind that names no sprite (x: the kind's colour), and for the platform.
@@ -285,6 +287,11 @@ def player_lead(world):
     """How the player chose to lead what they send (the world's ``wave_lead``), or None: as the wave says."""
     lead = (getattr(world, "vars", None) or {}).get(LEAD_VAR)
     return lead if lead in LEADS else None
+
+
+def player_recruit(world):
+    from . import voyage
+    return voyage.player_recruit(world)
 
 
 def spec_of(data, sid):
@@ -407,6 +414,7 @@ class Stage:
     ``result`` is ``won``, ``lost`` or ``quit`` as soon as it is decided; ``over`` follows when the wave
     has shown it. ``exact``: the keys are read by a terminal that says when one is let go (a held key
     then moves at once; elsewhere only after the time a terminal waits before it repeats)."""
+    own_phases = ()                                      # phases a kind of stage plays itself (engine/voyage.py)
 
     def __init__(self, spec, sid="wave", data=None, rate=RATE, exact=False, view=None):
         self.id, self.spec, self.rate, self.exact = sid, spec, rate, bool(exact)
@@ -482,6 +490,7 @@ class Stage:
             p.x = p.target = min(self.stops, key=lambda s: abs(s - p.x))
         self.profile = profile_of(data, spec.get("profile") or ("sweeper" if self.side == "send" else "ace"))
         self.pilot = Pilot(self, self.profile) if self.side == "send" else None
+        self.cover = bricks.build(data, spec.get("cover"), self.W, self.H, rate)     # what stands between the two
 
         self.units, self.shots, self.pickups, self.blasts = [], [], [], []
         self.ox = self.oy = 0
@@ -681,6 +690,9 @@ class Stage:
         if self.phase == "draft":
             self._draft(c)
             return
+        if self.phase in self.own_phases:
+            self._own(c)
+            return
         self.ticks += 1
         if self.side == "hold":
             move, tap, fire = self._keys(c)
@@ -698,6 +710,8 @@ class Stage:
         """All that goes by itself in a tick: the formation, the rogues, the shots, what hits what, the end."""
         self._formation()
         self._rogues()
+        if self.cover is not None:
+            self._covered()
         self._shots()
         self._pickups()
         self._blasts()
@@ -975,6 +989,56 @@ class Stage:
                 u.alive = False
                 self.lost_units += 1
 
+    # ---- what stands between ------------------------------------------------- #
+    def _covered(self):
+        """The cover's tick: who has come down into it goes through it (one out of formation dies there and takes
+        a piece with it), what drifts goes on and what mends closes; what fell is told."""
+        cv = self.cover
+        low = [u for u in self.units if u.alive and u.y + FP * 7 // 8 > cv.top]
+        for u in low:
+            x0, x1, y = u.x + FP // 8, u.x + FP * 7 // 8, u.y + FP * 7 // 8
+            if not u.rogue:
+                if cv.crush(x0, x1, y):
+                    self.events.append("brick")
+            elif u.y < cv.base and cv.meets(x0, x1, y):
+                u.alive = False
+                self.lost_units += 1
+                cv.burst(u.cx, min(y, cv.base), FP * 3 // 4)
+                self.blasts.append([u.cx, min(y, cv.base), 0, HALF])
+                self.events.append("blast")
+        cv.step([(u.x, u.x + FP, u.y + FP) for u in low if u.alive])
+        self._fallen()
+
+    def _fallen(self):
+        cv = self.cover
+        if cv.fell:
+            for x in cv.fell:
+                self.blasts.append([x, cv.base, 0, FP])
+            if self.side == "send":
+                self.score += cv.worth * len(cv.fell)
+            self.events.append("fall")
+            self.tell("%s down. %d of %d stand." % ("One" if len(cv.fell) == 1 else str(len(cv.fell)), cv.standing(),
+                                                   len(cv.blocks)), "good" if self.side == "send" else "alert", 1.5)
+            del cv.fell[:]
+
+    def _stopped(self, s, was):
+        """Whether the cover stopped shot ``s``, which came from the height ``was`` this tick."""
+        cv = self.cover
+        at = cv.strike(s.x, was, s.y)
+        if at is None:
+            return False
+        self.events.append("brick")
+        if s.blast:
+            cv.burst(s.x, at, s.blast)
+            self.blasts.append([s.x, at, 0, s.blast])
+            self.events.append("blast")
+        elif s.pierce:
+            s.pierce -= 1
+            self._fallen()
+            return False
+        self._fallen()
+        return True
+
     # ---- the leader (side send) ---------------------------------------------- #
     def _lead(self, c):
         low = self.exposed()
@@ -1140,8 +1204,12 @@ class Stage:
         p = self.plat
         units = [u for u in self.units if u.alive]
         for s in self.shots:
+            was = s.y
             s.x += s.vx
             s.y += s.vy
+            if self.cover is not None and self._stopped(s, was):
+                s.alive = False
+                continue
             if s.owner == "platform":
                 if s.y < 0 or s.x < 0 or s.x >= self.W * FP:
                     s.alive = False
@@ -1212,6 +1280,8 @@ class Stage:
             self.events.append("clear")
             if self.side == "hold":
                 self.score += 100 * max(0, self.plat.lives)
+                if self.cover is not None:
+                    self.score += self.cover.worth * self.cover.standing()
             else:
                 self.score += 25 * max(0, self.budget - self.spent()) + 2 * max(0, 200 - self.beats)
 
@@ -1236,6 +1306,7 @@ class Stage:
                 "result": self.result, "why": self.why, "side": self.side, "score": self.score, "kills": self.kills,
                 "landed": self.landed, "lives": self.plat.lives, "shots": self.plat.fired, "beats": self.beats,
                 "spent": self.spent() if self.side == "send" else 0, "budget": self.budget,
+                "cover": None if self.cover is None else [self.cover.standing(), len(self.cover.blocks)],
                 "seconds": round(self.ticks / float(self.rate), 1)}
 
     def key(self):
@@ -1243,7 +1314,7 @@ class Stage:
         return (self.tick, self.phase, self.ox, self.oy, self.dir, self.beat_left, self.landed, self.score,
                 self.command, self.lead, self.result, self.plat.key(), tuple(u.key() for u in self.units),
                 tuple(s.key() for s in self.shots), tuple(tuple(p) for p in self.pickups),
-                tuple(sorted(self.draft.items())))
+                tuple(sorted(self.draft.items())), self.cover.key() if self.cover is not None else None)
 
     # ---- the draft (side send) --------------------------------------------- #
     def _draft(self, c):
@@ -1321,16 +1392,27 @@ class Stage:
         return True
 
 
-def make(data, sid, rate=RATE, exact=False, view=None, formation=None, lead=None, name=None):
+def make(data, sid, rate=RATE, exact=False, view=None, formation=None, lead=None, name=None, cover=None,
+         recruit=None):
     """The wave ``sid`` of a game (its name, or a spec written out), ready to play. ``view``: the player's own
     way of seeing it, over the wave's; ``formation``: ranks to come in place of the wave's own (a draft the
-    player made before); ``lead``: how the player leads what they send, in place of the wave's way."""
+    player made before); ``lead``: how the player leads what they send, in place of the wave's way; ``cover``:
+    what stands between the two sides, in place of the wave's (``"none"``: nothing); ``recruit``: how a wave with a
+    voyage before it (engine/voyage.py) grows on the way."""
     spec = spec_of(data, sid)
     if not isinstance(spec, dict):
         raise KeyError("no wave '%s'" % sid)
+    if spec.get("voyage"):
+        from .voyage import Voyage
+        spec = led(data, spec, "direct")
+        if cover is not None:
+            spec = dict(spec, cover=cover)
+        return Voyage(spec, name or (sid if isinstance(sid, str) else "wave"), data, rate, exact, view, recruit)
     if formation:
         spec = dict(spec, formation=list(formation))
     spec = led(data, spec, lead)
+    if cover is not None:
+        spec = dict(spec, cover=cover)
     stage = Stage(spec, name or (sid if isinstance(sid, str) else "wave"), data, rate, exact, view)
     stage.lead_by(lead)
     return stage
@@ -1349,6 +1431,7 @@ class Pilot:
         self.dir = 1
         self.last = (0, False)
         self.goal = None                                 # where it is going, between one thought and the next
+        self.shut = 0                                    # how long it has had nothing to shoot at past the cover
 
     def _threat(self, cx=None):
         """What is coming down on the platform (or on where it would be, ``cx``): ``(x, y, how wide)`` or None."""
@@ -1362,10 +1445,14 @@ class Pilot:
             if s.owner != "invader" or s.y > pl.y + HALF or pl.y - s.y > sight:
                 continue
             wide = (s.blast + FP // 4) if s.blast else FP * 5 // 8
+            if st.cover is not None and s.y < st.cover.top and not st.cover.clear(s.x):
+                continue                                 # the cover will have it
             if abs(s.x - cx) < wide and (worst is None or s.y > worst[1]):
                 worst = (s.x, s.y, wide)
         if prof.get("rogues"):
             for u in st.rogues():
+                if st.cover is not None and u.y < st.cover.top and st.cover.roof(u.cx):
+                    continue
                 if pl.y - u.y <= FP * 3 // 2 and abs(u.cx - cx) < FP and (worst is None or u.y > worst[1]):
                     worst = (u.cx, u.y, FP)
         return worst
@@ -1394,6 +1481,8 @@ class Pilot:
                 return home
         if not seen:
             return None
+        if st.cover is not None and self.shut <= self.patience():
+            seen = [u for u in seen if st.cover.clear(u.cx)] or seen
         aim = prof.get("aim")
         if aim == "value":
             u = max(seen, key=lambda u: (int(u.spec.get("cost", 1)), -abs(u.cx - pl.cx), -u.n))
@@ -1402,6 +1491,19 @@ class Pilot:
         else:
             u = min(seen, key=lambda u: (abs(u.cx - pl.cx), u.n))
         return u.cx
+
+    def patience(self):
+        """How many ticks it looks for a way past the cover before it shoots one open."""
+        return int(float(self.p.get("patience", 1.5)) * self.st.rate)
+
+    def _shelter(self):
+        """The nearest place under a whole roof, or None if there is none (or it is there already)."""
+        st, pl = self.st, self.st.plat
+        for d in range(0, st.W * FP, FP // 4):
+            for x in ((pl.cx + d, pl.cx - d) if d else (pl.cx,)):
+                if HALF <= x <= st.W * FP - HALF and st.cover.roof(x):
+                    return x
+        return None
 
     def intent(self):
         st, pl, prof = self.st, self.st.plat, self.p
@@ -1416,6 +1518,13 @@ class Pilot:
         heat_ok = pl.heat + st.pv["heat"] <= st.pv["limit"] * float(prof.get("calm", 80)) / 100.0
         fire = bool(over) and heat_ok and not pl.locked
         move = 0
+        covered = st.cover is not None and prof.get("aim") != "sweep"
+        if covered:                                      # (one that sweeps shoots its own roof down as it goes)
+            if st.cover.clear(pl.cx):
+                self.shut = 0 if over else self.shut
+            else:
+                self.shut += max(1, int(prof.get("think", 1)))
+                fire = fire and self.shut > self.patience()
         if prof.get("aim") == "sweep":
             formed = st.formed() + st.rogues()
             lo = min([u.x for u in formed] or [0])
@@ -1427,6 +1536,9 @@ class Pilot:
             move = self.dir
         else:
             tx = self._target()
+            if covered and float(prof.get("dodge") or 0) > 0 and (pl.locked or not heat_ok):
+                under = self._shelter()                  # nothing to shoot with: out of the rain
+                tx = under if under is not None else tx
             if tx is not None and abs(tx - pl.cx) > FP // 6:
                 move = sign(tx - pl.cx)
                 self.goal = tx
@@ -1509,7 +1621,11 @@ class View:
         if v is None:
             v = _versions(self.sprites.get(name), tint) if name in self.sprites else []
             if not v:
-                v = _versions(BUILTIN[builtin], tint, base)
+                own = BUILTIN.get(builtin)
+                if own is None:                          # a thing of space with no sprite in the game
+                    from . import voyage
+                    own = voyage.BUILTIN[builtin.split(":")[1]]
+                v = _versions(own, tint, base)
             self.cache[key] = v
         return v
 
@@ -1634,21 +1750,30 @@ class View:
         sx, sy, x0, y0 = self.layout(cols, ph)
         sky = C["sky"]
         buf = [[sky] * cols for _ in range(ph)]
+        space = st.phase in st.own_phases                # (on the way somewhere: stars go by, no ground yet)
+        gone = getattr(st, "scroll", 0) * sy // FP
         for i in range(cols * ph // stars):              # a few stars, the same every time
             n = (i * 2654435761 + 12345) & 0xffffffff
-            buf[(n >> 8) % ph][n % cols] = C["star"]
+            buf[((n >> 8) - (gone if i % 3 else gone // 2)) % ph][n % cols] = C["star"]
         fw, fh = sx * st.W, sy * st.H
 
         def at(x, y):
             return x0 + x * sx // FP, y0 + y * sy // FP
 
-        gy = min(ph - 1, y0 + fh)
-        for x in range(max(0, x0), min(cols, x0 + fw)):
-            if gy < ph:
-                buf[gy][x] = C["ground"]
-            ly = y0 + (st.H - 1) * sy - 1
-            if 0 <= ly < ph and x % 3 == 0:
-                buf[ly][x] = C["line"]
+        rise = getattr(st, "rise", 0)                    # how far off the planet still is
+        depot = st.phase == "draft" and hasattr(st, "sectors")
+        planet = (not space or st.phase == "arrive") and not depot
+        if planet:
+            off = rise * sy // FP
+            gy = min(ph - 1, y0 + fh) + off
+            for x in range(max(0, x0), min(cols, x0 + fw)):
+                if gy < ph:
+                    buf[gy][x] = C["ground"]
+                ly = y0 + (st.H - 1) * sy - 1 + off
+                if 0 <= ly < ph and x % 3 == 0:
+                    buf[ly][x] = C["line"]
+            if st.cover is not None:
+                self._bricks(buf, cols, ph, lambda x, y: at(x, y + rise))
         if st.phase == "draft":
             self._draft(buf, cols, ph, sx, sy, x0, y0)
         else:
@@ -1665,13 +1790,15 @@ class View:
                     for x in range(px_, px_ + max(1, sx - 1)):
                         if 0 <= y < ph and 0 <= x < cols and (x + phase) % 2 == 0:
                             buf[y][x] = C["lead"]
+        if space:
+            st.paint(self, buf, cols, ph, at, sx, sy)
         p = st.plat
-        if not (p.invuln and st.tick % 4 < 2) and not (st.result and st.why == "platform"):
+        if planet and not (p.invuln and st.tick % 4 < 2) and not (st.result and st.why == "platform"):
             base = colour(st.pspec.get("color"), C["platform"])
             if p.locked:
                 base = C["hot"]
             vs = self.versions(st.pspec.get("sprite"), "platform", base)
-            px_, py_ = at(p.x, p.y)
+            px_, py_ = at(p.x, p.y + rise)
             self._stamp(buf, cols, ph, vs, 0, px_, py_, sx, sy, base)
         for s in st.shots:
             x, y = at(s.x, s.y)
@@ -1700,6 +1827,30 @@ class View:
                     if 0 <= x + ox < cols and 0 <= y + oy < ph and (oy + age) % 2 == 0:
                         buf[y + oy][x + ox] = c
         return buf
+
+    def _bricks(self, buf, cols, ph, at):
+        """The cover: each brick in its block's colour, the top one of a column lighter, one hit once darker."""
+        cv = self.st.cover
+        tones = [colour(c, (138, 127, 112)) for c in (cv.spec.get("colors") or [cv.spec.get("color")])]
+        for c in range(cv.n):
+            x = (c * bricks.BRICK + cv.shift) % cv.width
+            x0, x1 = at(x, 0)[0], at(x + bricks.BRICK, 0)[0]
+            tone = tones[max(0, cv.of[c]) % len(tones)]
+            roof = True
+            for r in range(cv.rows):
+                v = cv.grid[r][c]
+                if not v:
+                    continue
+                y0, y1 = at(0, cv.top + r * bricks.BRICK)[1], at(0, cv.top + (r + 1) * bricks.BRICK)[1]
+                k = 20 if roof else 15 if (r + c // 2) % 2 else 13
+                if v < cv.full[r][c]:
+                    k = k * 2 // 3
+                roof = False
+                ink = tuple(min(255, t * k // 15) for t in tone)
+                for y in range(max(0, y0), min(ph, max(y1, y0 + 1))):
+                    row = buf[y]
+                    for i in range(max(0, x0), min(cols, max(x1, x0 + 1))):
+                        row[i] = ink
 
     def draft_origin(self):
         st = self.st
@@ -1740,6 +1891,12 @@ class View:
                 for c in range(st.grid[0]):
                     x, y = x0 + (gc + c) * sx, top + (gr + r) * sy
                     out.append((x, y // 2, x + sx, max(y // 2 + 1, (y + sy + 1) // 2), "slot:%d:%d" % (c, r)))
+        elif st.phase in st.own_phases:                  # left and right of it; the middle, over and under: forward, back
+            third = max(1, cols // 3)
+            fore, back = max(1, rows // 3), max(1, rows - rows // 3)
+            out += [(0, 0, third, rows, "left"), (cols - third, 0, cols, rows, "right"), (third, back, cols - third, rows, "down"),
+                    (third, 0, cols - third, fore, "up"), (third, fore, cols - third, back, "space")]
+            return out
         elif st.direct:
             third = max(1, cols // 3)
             out += [(0, 0, third, rows, "left"), (cols - third, 0, cols, rows, "right"), (third, 0, cols - third, rows, "space")]
@@ -1768,10 +1925,24 @@ class View:
             if 0 <= cx < cols and 0 <= cy < rows:
                 out[cy][cx] = (ch, fg if color else None, sky)
 
+        depot = st.phase == "draft" and hasattr(st, "sectors")
+        space = st.phase in st.own_phases
         gy = min(rows - 1, st.H * scale)
         for x in range(x0, min(cols, x0 + cw * st.W)):
-            if gy < rows:
+            if gy < rows and not space and not depot:
                 out[gy][x] = ("─" if unicode else "-", C["ground"] if color else None, sky)
+        if st.cover is not None and not space and not depot:       # a character over as many bricks as it is wide
+            cv = st.cover
+            tones = [colour(c, (138, 127, 112)) for c in (cv.spec.get("colors") or [cv.spec.get("color")])]
+            row = (cv.top + cv.base) // 2 * scale // FP
+            for i in range(cw * st.W):
+                x = i * FP // cw
+                own = [cv.column(k) for k in range(x, min(cv.width, x + FP // cw), bricks.BRICK)]
+                left = sum(1 for c in own for g in cv.grid if g[c])
+                if left and 0 <= row < rows and x0 + i < cols:
+                    had = max(1, len(own) * cv.rows)
+                    ch = ("█▓▒░" if unicode else "#%=-")[min(3, (had - left) * 4 // had)]
+                    out[row][x0 + i] = (ch, tones[max(0, cv.of[own[0]]) % len(tones)] if color else None, sky)
         if st.phase == "draft":
             gc, _ = self.draft_origin()
             for r in range(st.grid[1]):
@@ -1795,7 +1966,9 @@ class View:
         for x_, y_, mod in st.pickups:
             put(x_ - HALF, y_, st.mod_specs[mod].get("char", "?"), colour(st.mod_specs[mod].get("color")))
         p = st.plat
-        if not (p.invuln and st.tick % 4 < 2):
+        if space:
+            st.letters(put)
+        elif not depot and not (p.invuln and st.tick % 4 < 2):
             put(p.x, p.y, "A", C["hot"] if p.locked else C["platform"])
         if st.flip:
             out.reverse()
@@ -1817,6 +1990,9 @@ class View:
         heart = "♥" if unicode else "*"
         short = width < 60
         down = "THROUGH" if st.flip else "DOWN"
+        own = st.hud_own(unicode, short) if hasattr(st, "hud_own") else None
+        if own is not None:
+            return own
         parts = [] if short else [(st.name + "  ", "title")]
         if st.phase == "draft":
             left = st.budget - st.spent()
@@ -1832,8 +2008,10 @@ class View:
             if mods:
                 parts.append(("  [%s]" % mods, "good"))
             parts += [("  %s %d/%d" % (down, st.landed, st.land_need), "alert" if st.landed else "info"),
-                      ("  LEFT %d" % sum(1 for u in st.units if u.alive), "text"),
-                      ("  %d" % st.score if short else "  SCORE %d" % st.score, "text")]
+                      ("  LEFT %d" % sum(1 for u in st.units if u.alive), "text")]
+            if st.cover is not None and st.cover.worth and not short:
+                parts.append(("  %s %d" % (st.cover.name.upper(), st.cover.standing()), "info"))
+            parts += [("  %d" % st.score if short else "  SCORE %d" % st.score, "text")]
         else:
             most = int(st.cmd_spec.get("most", 6))
             on, off = ("●", "○") if unicode else ("#", "-")
@@ -1867,6 +2045,8 @@ class View:
         st = self.st
         if st.result in ("won", "lost"):
             s = st.stats()
+            if hasattr(st, "ended"):
+                return st.ended()
             if st.side == "hold":
                 head = ("WAVE HELD", "good") if st.result == "won" else \
                     (("THEY ARE DOWN" if st.why == "landed" else "PLATFORM LOST"), "hurt")
@@ -1895,6 +2075,9 @@ def signal_label(stage, name):
 def help_line(stage, unicode=True, menu=False):
     lr = "←→" if unicode else "<>"
     end = "Esc menu" if menu else "P pause"
+    own = stage.help_own(unicode, end) if hasattr(stage, "help_own") else None
+    if own is not None:
+        return own
     if stage.phase == "draft":
         return ("%s%s move  SPACE set  Z take  1-%d kind  R row  C clear  ENTER launch  %s"
                 % ("↑↓" if unicode else "^v", lr, len(stage.roster), end))
@@ -1911,6 +2094,8 @@ def help_line(stage, unicode=True, menu=False):
 
 def help_lines(stage):
     """The keys a line each, ``(keys, what they do)``, for the menu's page of them."""
+    if hasattr(stage, "help_page"):
+        return stage.help_page()
     if stage.direct:
         return [("Arrows", "Draft: move the cursor"), ("Space, Z", "Draft: set down, take back"),
                 ("1-9, Tab", "Draft: the kind"), ("R, C", "Draft: fill the row, clear"), ("Enter", "Launch"),
@@ -2027,7 +2212,13 @@ class Runner:
                         hits.append((x, 1 + vh, x + len(text), 2 + vh, "pick:%d" % i))
                         x += len(text)
                     hits.append((0, 2 + vh, W, H, "enter"))
-                elif st.side == "send":                  # the footer names the orders
+                elif getattr(st, "calls", list)():       # the footer names who can be called in
+                    line = help_line(st, unicode, self.__dict__.get("menu_on", False))
+                    for word, key in st.calls():
+                        at = line.find(word)
+                        if at >= 0:
+                            hits.append((at, 1 + vh, at + len(word), H, key))
+                elif st.side == "send" and st.phase not in st.own_phases:      # the footer names the orders
                     line, at = help_line(st, unicode, self.__dict__.get("menu_on", False)), 0
                     for name, s in st.signals.items():
                         word = "%s %s(%d)" % (s["key"], signal_label(st, name), s["cost"])
@@ -2069,6 +2260,8 @@ def play_frame(stage, term, audio=None, keys=None, clock=None, game=None, data=N
     screen = Screen(term, None, {}, term.animate)
     runner = Runner(stage, screen, audio, data if data is not None else getattr(game, "data", None))
     keys = keys or KeyReader()
+    if touch and hasattr(stage, "handheld"):
+        stage.handheld = True
     if touch is None:
         touch = os.name != "nt"
     if touch:
@@ -2238,6 +2431,9 @@ class Attract:
         self.n = (self.n + 1) % len(self.waves)
         spec = dict(spec_of(self.game.data, self.waves[self.n]), side="hold", ready=False, intro=None)
         spec.pop("formation_of", None)
+        self.cover = bricks.player_cover(self.game.world)
+        if self.cover is not None:
+            spec["cover"] = self.cover
         st = self.stage = Stage(spec, self.waves[self.n], self.game.data)
         st.paused = None
         st.look(player_view(self.game.world, "hold"))
@@ -2267,6 +2463,9 @@ class Attract:
             self.last = now if due > 6 else self.last + due / float(self.stage.rate)
             self.tick(min(due, 6))
         self.stage.look(player_view(self.game.world, "hold"))    # as the menu's own options stand now
+        if bricks.player_cover(self.game.world) != self.cover:
+            self.n -= 1                                          # another cover: the wave again, with it
+            self.next()
         scr = self.screen
         if scr is None:
             return self.runner.rows(80, 24)
@@ -2427,7 +2626,8 @@ def run_wave(game, sid, spec=None):
     before = (w.vars.get("waves") or {}).get(whole.get("formation_of")) or {}       # a draft the player made
     side = whole.get("side", "hold")
     stage = make(game.data, spec if spec is not None else sid, view=player_view(w, side),
-                 formation=before.get("draft"), lead=player_lead(w), name=sid)
+                 formation=before.get("draft"), lead=player_lead(w), name=sid, cover=bricks.player_cover(w),
+                 recruit=player_recruit(w))
     stage.news = news(game)
     if whole.get("music"):
         try:
@@ -2603,6 +2803,9 @@ def problems(data):
         if name not in MOMENTS:
             out.append("game.json invaders: view_when '%s' is not one of %s" % (name, ", ".join(MOMENTS)))
         view_problems("game.json invaders", v)
+    known_covers = bricks.covers_of(data)
+    for k, v in (cfg.get("covers") or {}).items():
+        out.extend(bricks.problems("game.json invaders, cover '%s'" % k, v, known_covers))
     camps = getattr(data, "campaigns", None) or {}
     todo = [("wave '%s'" % sid, raw_spec, sid, set(waves)) for sid, raw_spec in waves.items()]
     for cid, camp in camps.items():
@@ -2625,6 +2828,10 @@ def problems(data):
             out.append("%s: it is as '%s', which is not a wave" % (where, raw_spec["as"]))
         spec = spec_of(data, sid)
         view_problems(where, spec.get("view"))
+        out.extend(bricks.problems(where, spec.get("cover"), known_covers))
+        if spec.get("voyage") is not None:
+            from . import voyage
+            out.extend(voyage.problems(where, spec, legend_of(kinds_of(data, spec)), kinds_of(data, spec)))
         for name, v in (spec.get("view_when") or {}).items():
             if name not in MOMENTS:
                 out.append("%s: view_when '%s' is not one of %s" % (where, name, ", ".join(MOMENTS)))
@@ -2667,7 +2874,7 @@ def problems(data):
         if side == "hold" and not any(ch in legend for r in rows for ch in r):
             out.append("%s: a wave to hold needs a formation" % where)
         if side == "send":
-            if not _num(spec.get("budget"), 1):
+            if not _num(spec.get("budget"), 1) and not spec.get("voyage"):
                 out.append("%s: a wave to send needs a budget" % where)
             grid = spec.get("grid")
             if grid is not None and not (isinstance(grid, list) and len(grid) == 2 and _num(grid[0], 1, fw)

@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index bdd46f6..9c0453f 100644
+index 7f8ef29..0d9da84 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -5,6 +5,28 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
+@@ -5,6 +5,34 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
  ## Unreleased
  
  ### Added
@@ -28,14 +28,20 @@ index bdd46f6..9c0453f 100644
 +  A pilot no longer walks past the place it meant to stop at.
 +- `menu.over(..., live=True)`: a menu over a backdrop that moves by itself (it is asked for
 +  again twenty times a second while the menu waits).
- - **Levels of difficulty, for any game** (`engine/difficulty.py`). `"difficulty"` in game.json
-   lists a game's levels from the easiest to the hardest, under its own names: each with its
-   `values` (numbers that are variables of the game and names a realm's formulas read), `flags`,
++- **Cover in a wave** (`"cover"`; engine/bricks.py): two or three rows of bricks between the two
++  sides, that shots, bombs, rogues and a formation coming down take apart - `bunkers`, `wall`,
++  `city`, `mending`, `convoy`, or one of a game's own. Pilots reckon with it.
++- **A voyage before a wave** (`"voyage"`; engine/voyage.py): one invader sets out through sectors of
++  rocks, mines, pickets and drones, and others join on the way - bought at depots, called in,
++  docked or through gates - until those that are left come to the planet, the wave itself.
+ - **What a hero comes by is his to take up first** (`engine/realms/outfit.py`). Gear or a mount
+   an effect gives while a hero is acting is offered to him there and then, with what it gives
+   beside what he has; taken up, what he had goes to the hold. Left to himself he takes what is
 diff --git a/docs/AUTHORING.md b/docs/AUTHORING.md
-index 13bdfb0..759564f 100644
+index 0ac622b..35069d3 100644
 --- a/docs/AUTHORING.md
 +++ b/docs/AUTHORING.md
-@@ -3062,6 +3062,135 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
+@@ -3062,6 +3062,185 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
  
  `--level ID` starts a game at the scene that plays stage ID, as for levels.
  
@@ -124,6 +130,55 @@ index 13bdfb0..759564f 100644
 +is its `direct`: `{"budget": 28, "rules": {"advance": 0.06}, "platform": {"lives": 5}}`
 +(`game.json`'s `invaders.direct` for all of them).
 +
++**Cover.** `"cover": "wall"` builds something between the two sides: two or three rows of bricks, a
++quarter of a slot each, close over the platform. A shot from either side takes out the bricks it
++meets, a bomb (or a blast payload) all that are round it; a rogue that runs into it dies there and
++takes a piece along; a formation that has come down far enough walks through it. Under a whole
++roof the platform cannot be hit and cannot fire: a hole is open for both. The engine's are
++`bunkers` (four blocks with gaps), `wall` (end to end), `city` (houses of all heights: one more
++than half gone falls, and each that stands at the end - or fell, for who sends - is worth 50),
++`mending` (a wall whose holes close after eight seconds) and `convoy` (blocks that move). A
++game's own go in `invaders.covers` of `game.json`, or a wave has one written out:
++
++```json
++{"cover": {"like": "bunkers", "shape": ["..##..", "######", "#....#"], "every": 3, "hits": 2,
++           "color": "#5f9e6a"}}
++```
++
++`shape` is one block, set out `every` so many slots; `rows` a whole field's width; `fill` that many
++whole rows (`#` a brick, a digit one that stands so many shots, `.` none). `bite`: bricks beside
++each other a shot takes; `hits`; `mend`: seconds until one is back; `drift`: slots a second it all
++moves; `fall`: per cent of its bricks under which a block comes down; `worth`; `color`, or `colors`
++for the blocks in turn. A pilot reckons with it: it leaves shots alone that the cover will stop,
++fires where it is open, opens it itself after `patience` seconds (1.5) with nothing to shoot at,
++and goes under a roof while its gun is locked - all but one that aims by `sweep`, which shoots
++its own roof down. The player's choice for every wave is the world's `wave_cover` (`auto`, `none`,
++a name).
++
++**A voyage.** A wave that is sent can have space in front of it: one invader sets out, others join
++on the way, and those that are left arrive over the wave's platform and lead on by hand.
++
++```json
++{"arcade": {"name": "One incomer", "side": "send", "profile": "ace", "cover": "city",
++            "roster": ["grunt", "shield", "bomber"], "platform": {"lives": 5}, "view": {"flip": true},
++            "voyage": {"recruit": "depot", "start": "g", "toll": 1, "sectors": [
++                {"name": "Low orbit", "seconds": 26, "speed": 2.5, "rock": 12, "core": 4,
++                 "strays": "ggggg", "gates": ["ggg | sg", "ggg | gb"]}]}}}
++```
++
++In a sector the arrows fly the formation, forward and back too, and Space (held) fires the lowest
++of every column; where the terminal does not say when a key is let go, the guns fire by
++themselves. Rocks take two shots, mines burst, pickets fire, drones hunt; whoever touches one is
++hit. An invader with nobody beside it leaves and rams what is ahead, as ever - but never the last:
++one is a formation. `recruit` says how it grows: `depot` (what is shot leaves cores; between
++sectors they are spent in the draft, `roster` and prices as in any other), `call` (1-9 buy one at
++once, where there is room beside the others), `docking` (`strays` drift by; one that is touched
++joins on that side) or `gates` (two by two: it goes through one of them). The four share a
++sector's rocks, so they can be compared; the player's choice is the world's `wave_recruit`.
++`most`: columns and ranks it can have; `speed`: alone, and full; `things`: another sprite, `hp`,
++`score`, `worth` (cores) for a `rock`, `mine`, `picket`, `drone`, `core`; `seed`: the same numbers
++laid out another way. The course is the same every time.
++
 +**Things that happen in a wave.** `events` is a list of `{"when": {...}, "view": {...}, "say":
 +"...", "sound": "..."}`: once all of its `when` holds (`beat`, `seconds`, `landed`, `kills`: at
 +least; `left`, `lives`: at most) the view is laid over the wave's from then on and the line is
@@ -165,14 +220,15 @@ index 13bdfb0..759564f 100644
 +A tap moves the platform half a slot; a key held slides it (at once where the terminal says when
 +a key is let go, else after the time a terminal waits before it repeats). On a touch screen the
 +picture's left and right thirds move and its middle fires; in a draft a tap on a slot sets or
-+takes, a tap on a kind's name picks it. A wave is engine/invaders.py: whole numbers, no chance,
++takes, a tap on a kind's name picks it. A wave is engine/invaders.py (its cover engine/bricks.py,
++a voyage engine/voyage.py): whole numbers, no chance,
 +so a journal of keys plays a run back. `python clio.py mygame --level WAVE` starts in one.
 +
  ## Skirmishes (real-time strategy)
  
  A scene can hold a skirmish: workers gather crystal and put up buildings, buildings train units,
 diff --git a/docs/DEVELOPING.md b/docs/DEVELOPING.md
-index 4af4d5c..5b97696 100644
+index 38e6de6..f66d32f 100644
 --- a/docs/DEVELOPING.md
 +++ b/docs/DEVELOPING.md
 @@ -99,6 +99,7 @@ engine/
@@ -325,7 +381,7 @@ index fffe99b..232c390 100644
                  continue
              if k == "ctrl-d":
 diff --git a/engine/schema.py b/engine/schema.py
-index a0ec8fd..0715bca 100644
+index a0ec8fd..ae1838b 100644
 --- a/engine/schema.py
 +++ b/engine/schema.py
 @@ -202,6 +202,17 @@ KINDS = [
@@ -346,7 +402,7 @@ index a0ec8fd..0715bca 100644
          R("skirmish", "ref", "A skirmish played here (real-time strategy)", of="skirmishes"),
          R("on_skirmish_win", "effects", "When its skirmish is won"),
          R("on_skirmish_lose", "effects", "When its skirmish is lost (none: the game is lost)"),
-@@ -363,6 +374,73 @@ KINDS = [
+@@ -363,6 +374,91 @@ KINDS = [
          R("crystal", "number", "Crystal in each crystal tile"),
          R("on_win", "effects", "When it is won"), R("on_lose", "effects", "When it is lost"),
          R("death_text", "ref", "Text when it is lost (and nothing else is said)", of="texts")]},
@@ -394,6 +450,24 @@ index a0ec8fd..0715bca 100644
 +        R("grid", "range", "Send: the draft's columns, rows (8, 5)"),
 +        R("profile", "choice", "Who flies the platform when the player does not (the game's own: as JSON)",
 +          options=["sweeper", "sniper", "camper", "ace"]),
++        R("cover", "choice", "What stands between the two sides (one written out: as JSON)",
++          options=["none", "bunkers", "wall", "city", "mending", "convoy"]),
++        R("voyage", "group", "Send: space before it - one sets out, others join on the way", fields=[
++            F("recruit", "choice", "How it grows", options=["depot", "call", "docking", "gates"]),
++            F("start", "text", "Who sets out (an invader's letter, or a rank of them)"),
++            F("most", "range", "A formation's most columns, ranks (8, 3)"),
++            F("speed", "range", "Slots a second: one alone, a full formation (7, 4.5)"),
++            F("gun", "number", "Seconds between an invader's shots"),
++            F("toll", "number", "Depot: cores it takes for opening"), F("fare", "number", "Call: cores over the price"),
++            F("seed", "number", "The course: another number, other places"),
++            F("arrive", "text", "Said when the planet comes up"),
++            F("sectors", "rows", "Sectors, in order", one="sector", fields=[
++                F("name"), F("say", "text", "Said as it begins"), F("seconds", "number"),
++                F("speed", "number", "Slots a second it goes by"), F("rock", "number", "Rocks"), F("mine", "number", "Mines"),
++                F("picket", "number", "Pickets (they fire)"), F("drone", "number", "Drones (they hunt)"),
++                F("core", "number", "Cores adrift (depot, call)"),
++                F("strays", "text", "Strays, by their letters (docking)"),
++                F("gates", "lines", "Gates, a pair a line: who waits left | who waits right (ggg | b)")])]),
 +        R("rules", "group", "How the formation moves", fields=[
 +            F("beat", "range", "Seconds a beat: with every rank, with one invader (0.8, 0.12)"),
 +            F("step", "number", "Slots across a beat"), F("drop", "number", "Slots down at an edge"),

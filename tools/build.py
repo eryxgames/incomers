@@ -6,12 +6,15 @@
     python tools/build.py                       build/clio: CLIo at the pinned commit, with waves in it
     python tools/build.py --clio PATH           the same, from a CLIo checkout you already have (it is copied)
     python tools/build.py --web  dist/incomers-html5.zip      the upload for an itch.io HTML project
+    python tools/build.py --web  ZIP --player clio            the same, shown in CLIo's own terminal (docs/TERMINAL.md)
     python tools/build.py --zip  dist/incomers-desktop.zip    engine + game + launcher, to unpack and play
     python tools/build.py --test                the engine's wave tests and the game's own, in build/clio
 
 The game is ``games/incomers`` (data only). What it needs of the engine and CLIo does not have yet is here
-too: ``engine/invaders.py`` (a new kind of scene) and ``patches/clio-waves.patch`` (the few lines that tell
-CLIo's loader, scenes and editor about it). When CLIo has both, this script only fetches and packs.
+too: ``engine/invaders.py`` (a new kind of scene; ``bricks.py`` its cover, ``voyage.py`` the way to it) and ``patches/clio-waves.patch`` (the few lines that tell
+CLIo's loader, scenes and editor about it). A second pair is of no game in particular: ``engine/editor/web/term.mjs``
+(CLIo's own terminal for a web page) and ``patches/clio-terminal.patch`` (the play page's switch to it). When CLIo
+has them, this script only fetches and packs.
 
 Standard library only. Git is used to fetch CLIo if it is there; otherwise GitHub's zip of the commit.
 """
@@ -30,11 +33,13 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLIO_REPO = "https://github.com/eryxgames/CLIo"
-CLIO_PIN = "63829da98338ae170211cc4e486a015a103db143"     # CLIo main, 2026-12-11: what the patch is cut for
+CLIO_PIN = "22894e7b2ed3131e1d061db771b6cde556d652ca"     # CLIo main: what the patches are cut for
 BUILD = os.path.join(ROOT, "build", "clio")
 GAME = "incomers"
 STAMP = ".incomers-build"
-OVERLAY = ("engine/invaders.py", "tests/test_invaders.py")
+OVERLAY = ("engine/invaders.py", "engine/bricks.py", "engine/voyage.py", "engine/editor/web/term.mjs",
+           "tests/test_invaders.py", "tests/test_voyage.py", "tests/test_term.py")
+PATCHES = ("clio-waves.patch", "clio-terminal.patch")      # waves in the engine; CLIo's own terminal on the play page
 LEFT_OUT = shutil.ignore_patterns(".git", "__pycache__", "*.pyc", "build", "dist", "saves", ".editor-backup")
 
 
@@ -146,8 +151,11 @@ def build(source=None, quiet=False):
         target = os.path.join(BUILD, *name.split("/"))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(os.path.join(ROOT, *name.split("/")), target)
-    with open(os.path.join(ROOT, "patches", "clio-waves.patch"), encoding="utf-8") as f:
-        changed, already = apply_patch(f.read(), BUILD)
+    changed, already = [], []
+    for name in PATCHES:
+        with open(os.path.join(ROOT, "patches", name), encoding="utf-8") as f:
+            did, had = apply_patch(f.read(), BUILD)
+        changed, already = changed + did, already + had
     # the list of files CLIo's web pages fetch has a new module in it
     subprocess.run([sys.executable, "-m", "engine.editor.hosted"], check=True, cwd=BUILD, stdout=subprocess.DEVNULL)
     with open(os.path.join(BUILD, STAMP), "w", encoding="utf-8") as f:
@@ -164,7 +172,7 @@ def stale():
     if not os.path.isfile(stamp):
         return True
     made = os.path.getmtime(stamp)
-    watched = list(OVERLAY) + ["patches/clio-waves.patch"]
+    watched = list(OVERLAY) + ["patches/" + name for name in PATCHES]
     return any(os.path.getmtime(os.path.join(ROOT, *n.split("/"))) > made for n in watched)
 
 
@@ -226,7 +234,10 @@ print(hosted.pack(%(out)r))
 """
 
 
-def web(out):
+PLAYERS = {"xterm": 'const OWN = query.get("term") === "clio";', "clio": 'const OWN = query.get("term") !== "xterm";'}
+
+
+def web(out, player="xterm"):
     """The itch.io HTML upload: index.html at the top (it goes straight to the game), CLIo's play page and its
     editor, the engine, and this game alone."""
     tree = home()
@@ -249,6 +260,9 @@ def web(out):
                 known = "const GAMES = {"
                 if page.count(known) != 1:
                     raise SystemExit("play.mjs has changed: its list of games (%s) was not found." % known)
+                if page.count(PLAYERS["xterm"]) != 1:
+                    raise SystemExit("play.mjs has changed: its choice of terminal was not found.")
+                page = page.replace(PLAYERS["xterm"], PLAYERS[player])
                 dst.writestr(item, page.replace(known, '%s %s: "INCOMERS",' % (known, GAME)))
             else:
                 dst.writestr(item, src.read(item))
@@ -292,7 +306,8 @@ def test():
     tree = home()
     put_game(tree)
     shutil.copyfile(os.path.join(ROOT, "tests", "test_incomers.py"), os.path.join(tree, "tests", "test_incomers.py"))
-    return subprocess.call([sys.executable, "-m", "unittest", "tests.test_invaders", "tests.test_incomers"], cwd=tree)
+    return subprocess.call([sys.executable, "-m", "unittest", "tests.test_invaders", "tests.test_voyage",
+                            "tests.test_term", "tests.test_incomers"], cwd=tree)
 
 
 def version():
@@ -305,6 +320,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Put INCOMERS together with the CLIo engine.")
     ap.add_argument("--clio", metavar="PATH", help="a CLIo checkout to build from (copied; default: fetch the pinned commit)")
     ap.add_argument("--web", metavar="ZIP", help="write the itch.io HTML upload")
+    ap.add_argument("--player", choices=sorted(PLAYERS), default="xterm", help="the terminal --web shows it in (docs/TERMINAL.md)")
     ap.add_argument("--zip", metavar="ZIP", help="write engine + game + launcher as one zip")
     ap.add_argument("--test", action="store_true", help="run the wave tests and the game's tests")
     ap.add_argument("--version", action="store_true", help="print the game's version (games/incomers/game.json)")
@@ -318,7 +334,7 @@ def main(argv=None):
     if args.test:
         code = test()
     if args.web:
-        web(args.web)
+        web(args.web, args.player)
     if args.zip:
         desktop(args.zip)
     return code

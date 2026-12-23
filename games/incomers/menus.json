@@ -92,6 +92,153 @@
     ]
    },
    {
+    "id": "arcade",
+    "label": "Arcade",
+    "hint": "One incomer, three sectors of space, a planet at the end. Take others along.",
+    "effects": [
+     {
+      "goto": "arcade"
+     }
+    ]
+   },
+   {
+    "id": "lab",
+    "label": "Test lab",
+    "title": "Test lab",
+    "look": "bar",
+    "hint": "Variants on trial. Choose one, play it, choose another.",
+    "items": [
+     {
+      "kind": "cycle",
+      "label": "Cover",
+      "var": "wave_cover",
+      "choices": [
+       [
+        "auto",
+        "As the module"
+       ],
+       [
+        "none",
+        "None"
+       ],
+       [
+        "bunkers",
+        "Bunkers"
+       ],
+       [
+        "wall",
+        "Wall"
+       ],
+       [
+        "city",
+        "City"
+       ],
+       [
+        "mending",
+        "Mending wall"
+       ],
+       [
+        "convoy",
+        "Convoy"
+       ]
+      ],
+      "hint": "What stands between the platform and the incomers, in every module. Shots from both sides take it apart. The picture behind shows it."
+     },
+     {
+      "kind": "cycle",
+      "label": "Arcade: to grow",
+      "var": "wave_recruit",
+      "choices": [
+       [
+        "auto",
+        "As the module"
+       ],
+       [
+        "depot",
+        "Depots"
+       ],
+       [
+        "call",
+        "Call in"
+       ],
+       [
+        "docking",
+        "Docking"
+       ],
+       [
+        "gates",
+        "Gates"
+       ]
+      ],
+      "hint": "Depots: cores buy a formation between sectors. Call in: 1-4 buy at once. Docking: touch a stray. Gates: fly through the one you want."
+     },
+     {
+      "kind": "head",
+      "label": "Try it on"
+     },
+     {
+      "id": "lab_h1",
+      "label": "HOLD 1",
+      "hint": "Three ranks of grunts: the plainest way to see what a cover does.",
+      "effects": [
+       {
+        "goto": "h1"
+       }
+      ]
+     },
+     {
+      "id": "lab_h2",
+      "label": "HOLD 2",
+      "hint": "Divers crash into the cover and blow it open.",
+      "effects": [
+       {
+        "goto": "h2"
+       }
+      ]
+     },
+     {
+      "id": "lab_h3",
+      "label": "HOLD 3",
+      "hint": "Bombs against a rail.",
+      "effects": [
+       {
+        "goto": "h3"
+       }
+      ]
+     },
+     {
+      "id": "lab_p1",
+      "label": "PACIFY 1",
+      "hint": "The same from the other side: open it before you can hit anything.",
+      "effects": [
+       {
+        "goto": "p1"
+       }
+      ]
+     },
+     {
+      "id": "lab_p2",
+      "label": "PACIFY 2",
+      "hint": "A sniper that hides while its gun is hot.",
+      "effects": [
+       {
+        "goto": "p2"
+       }
+      ]
+     },
+     {
+      "id": "lab_arcade",
+      "label": "ARCADE",
+      "hint": "The same course for every way to grow.",
+      "effects": [
+       {
+        "goto": "arcade"
+       }
+      ]
+     }
+    ]
+   },
+   {
     "id": "options",
     "label": "Options",
     "title": "Options",

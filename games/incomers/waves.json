@@ -212,5 +212,110 @@
     "advance": 0.06
    }
   }
+ },
+ "arcade": {
+  "name": "ARCADE: One incomer",
+  "side": "send",
+  "field": [
+   11,
+   10
+  ],
+  "land": 3,
+  "roster": [
+   "grunt",
+   "shield",
+   "bomber",
+   "diver"
+  ],
+  "profile": "ace",
+  "cover": "city",
+  "view": {
+   "flip": true
+  },
+  "intro": [
+   "One incomer, a long way from anywhere. It is just incoming.",
+   "Others are out there. Take them along: a formation is as strong as it is wide.",
+   "At the end there is a planet, and somebody is at home."
+  ],
+  "platform": {
+   "kind": "ship",
+   "sprite": "platform_ship",
+   "lives": 5
+  },
+  "rules": {
+   "advance": 0.05
+  },
+  "voyage": {
+   "recruit": "depot",
+   "start": "g",
+   "seed": 3,
+   "arrive": "The planet. Somebody is at home.",
+   "sectors": [
+    {
+     "name": "Low orbit",
+     "say": "SECTOR 1: Low orbit. Mind the rocks.",
+     "seconds": 26,
+     "speed": 2.5,
+     "rock": 12,
+     "core": 4,
+     "strays": "ggggg",
+     "gates": [
+      "ggg | sg",
+      "ggg | gb"
+     ]
+    },
+    {
+     "name": "The belt",
+     "say": "SECTOR 2: The belt. Do not touch the mines.",
+     "seconds": 30,
+     "speed": 2.8,
+     "rock": 17,
+     "mine": 5,
+     "picket": 3,
+     "core": 1,
+     "strays": "ggggsg",
+     "gates": [
+      "ggg | sg",
+      "gggg | bg"
+     ]
+    },
+    {
+     "name": "Picket line",
+     "say": "SECTOR 3: Their pickets. They know you are coming.",
+     "seconds": 32,
+     "speed": 3.0,
+     "rock": 10,
+     "mine": 4,
+     "picket": 6,
+     "drone": 8,
+     "core": 0,
+     "strays": "ggbgsg",
+     "gates": [
+      "ggggg | bgg",
+      "sgg | ggggg"
+     ]
+    }
+   ],
+   "things": {
+    "rock": {
+     "sprite": "sp_rock"
+    },
+    "mine": {
+     "sprite": "sp_mine"
+    },
+    "picket": {
+     "sprite": "sp_picket",
+     "worth": 1
+    },
+    "drone": {
+     "sprite": "sp_drone",
+     "worth": 0
+    },
+    "core": {
+     "sprite": "sp_core"
+    }
+   },
+   "toll": 1
+  }
  }
 }

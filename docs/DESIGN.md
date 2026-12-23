@@ -1,4 +1,4 @@
-# INCOMERS: design notes (prototype 0.3.0)
+# INCOMERS: design notes (prototype 0.4.0)
 
 ## The frame
 
@@ -53,6 +53,68 @@ Won by three down, or the platform gone. The score is what was not spent, and th
 | Sweeper | Edge to edge, fires at whatever is above | Never looks up, runs its gun hot: aimed fire, a volley while it is locked |
 | Sniper | Goes for the costliest it can see, steps out of the way of shots | Has no eyes for a rogue: nothing costly to shoot at, leaders broken off over it |
 | Camper | Holds the left of the field | Leaves the far side alone: turn before its reach, and come down |
+
+## Cover (0.4.0, a trial)
+
+Two or three rows of bricks, a quarter of a slot each: at 80 by 24 it is two or three pixels high, half a slot to
+three quarters. It lies between the landing line and the lowest the formation can hang before it is down, so it
+takes nothing from the field and does not stop a landing.
+
+What it adds is one question for both sides: **where is it open, and for whom?** A hole lets shots through both ways.
+A tap of the gun takes two bricks beside each other, so a two-row wall is open after two shots at one place.
+
+| Cover | What it asks | Opened best by |
+| --- | --- | --- |
+| Bunkers | Which gap, and when to step out of the shade | Time: they wear away from both sides |
+| Wall | Who opens it first, and where | A bomb, a rogue (*Break* in PACIFY becomes a battering ram) |
+| City | Which house to shoot from without losing it: 50 a house | Shooting one below 45% of its bricks |
+| Mending wall | Use the hole while it is there: eight seconds | A volley, then fire through it |
+| Convoy | Walk with the shelter, or let the gap come | Patience |
+
+With a pilot at the platform (`ace`) and no cover all three HOLD modules are held; with one, 13 of 15 are (it loses
+HOLD 3 behind bunkers, and behind the mending wall). The sweeper, which shoots its own roof down, loses nearly
+always. Twelve formations a module led by hand by a script win PACIFY 1 two or three times without cover, and with
+it mostly five to nine times; PACIFY 3 about as often either way; PACIFY 2 as often behind bunkers and city, and
+hardly ever behind a wall or a mending wall, where the sniper sits out what is thrown at it. What they do to the
+nerves is for hands to say.
+
+Worth keeping apart when choosing: a **wall** changes the opening of every wave, **bunkers** and **city** its
+middle, **mending** its rhythm. They would suit different modules rather than one winner for all.
+
+## Arcade (0.4.0, a trial)
+
+A wave may have a `voyage` before it. The wave stays what it is and becomes the last stage: its platform, pilot and
+cover are the planet. In space the player's formation is flown freely, and the rule that made it a formation holds:
+who has nobody beside it leaves, and rams what is ahead. Never the last one, though: one is a formation.
+
+So shape matters on the way as it does over a planet. Wide is more guns (only the lowest of a column fires) and a
+larger target; deep is spare parts; a thin line falls to pieces at one hit.
+
+| To grow | The decision | Its risk |
+| --- | --- | --- |
+| Depots | What to buy, and how to set it out, between sectors | Cores are dropped where pickets die: go and get them |
+| Call in | When: now a grunt, or save for a bomber | The digits, in the middle of a fight |
+| Docking | Whether to go for it, and which side it joins | Steering a grown formation onto a small thing |
+| Gates | This half or that | The rocks that come through with them |
+
+All four fly the same rocks at the same times, made from a seed: a run can be learned, as in the old ones.
+
+A scripted flier (16 courses, each flown once looking up every 0.15 s and once every 0.4 s; over the planet it
+misses one move in four), 32 runs a way:
+
+| To grow | Reached the planet | With | Beat it |
+| --- | --- | --- | --- |
+| Depots | 31 | 9 units | 24 |
+| Call in | 32 | 12 | 12 |
+| Docking | 32 | 14 | 16 |
+| Gates | 32 | 12 | 16 |
+
+Space is kinder than the planet, on purpose for a first try: a person starts with one incomer and one life. The
+depot costs a core to open, or it wins nearly every time: a formation set out whole just before the planet is worth
+more than a bigger ragged one.
+
+Next, if it is kept: planets one after another with what is left of the formation (and a table of scores), sectors
+with one large thing in them, and carriers or markers among the strays.
 
 ## PACIFY by hand (0.3.0, a trial)
 

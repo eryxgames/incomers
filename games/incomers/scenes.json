@@ -217,6 +217,37 @@
   ]
  },
  {
+  "id": "arcade",
+  "name": "ARCADE: One incomer",
+  "description": "The module loads.",
+  "wave": "arcade",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "set": "arcade_done"
+   },
+   {
+    "say": "Planet pacified. It was not an invasion."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "Survival is optional. There is always one more."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ },
+ {
   "id": "story",
   "name": "Recruit set",
   "description": "The set loads.",

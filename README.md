@@ -14,12 +14,19 @@ An invaders game for the terminal, played from both sides, on the [CLIo](https:/
 A conditioning simulation by IN/CO, the Instruction & Neuro-Conditioning Office. Please remain in formation.
 Survival is optional. Not an invasion. Enjoy the simulation.
 
-This is a prototype (0.3.0): six modules, a story of three sets, seven kinds of incomer, two platforms, three
-pilots.
+- **ARCADE** (on trial): you are one incomer, a long way from anywhere. Fly through three sectors of space, take
+  others along, and reach a planet where somebody is at home.
+
+This is a prototype (0.4.0): six modules, a story of three sets, an arcade run, seven kinds of incomer, two
+platforms, three pilots, five kinds of cover.
 
 - **Story**: a recruit set. It starts in PACIFY, seen from behind: your column is at the foot of the screen and
   goes up it. The formation you send in the second set is the one you must hold in the third.
 - **Simulator**: any module, in any order.
+- **Arcade**: from one incomer to a planet, about two minutes.
+- **Test lab**: variants on trial, to compare. *Cover* puts bunkers, a wall, a city, a mending wall or a convoy
+  between the platform and the incomers, in every module (it stays until you set it back); *Arcade: to grow*
+  changes how others join: depots, calling in, docking, gates.
 
 - **PACIFY by hand** (a trial; *Options → PACIFY led*): instead of giving orders to a formation that marches by
   itself, you move the whole formation with the arrows and fire its nearest gun.
@@ -62,10 +69,10 @@ The game is data: `games/incomers/`.
 | File | Holds |
 | --- | --- |
 | `invaders.json` | The kinds of incomer: sprite, hits, cost, fire, **skills** (`armor`, `bomb`, `dive`, `jam`, `split`, `mark`), what it drops. |
-| `waves.json` | The waves: side (`hold` / `send`), formation, field, platform, budget and roster, pilot, rules of the beat, `view` (style, tint, scan lines, flip). A story set is `"as"` a module, with its own words and view. |
+| `waves.json` | The waves: side (`hold` / `send`), formation, field, platform, budget and roster, pilot, rules of the beat, `view` (style, tint, scan lines, flip), `cover`, and `voyage` (the arcade's sectors). A story set is `"as"` a module, with its own words and view. |
 | `sprites.json` | The pictures, as letters and a palette: 11×8 for a big window, 6×4 and 3×2 (`lod`) for smaller ones; `frames` are the steps. |
 | `campaigns.json` | The story: its sets in order, each `"wave"` a module, with its own name, intro, `view`, `events` (what happens in it, and when), `formation_of` (the draft sent in an earlier set), and the words for a win and a loss. |
-| `menus.json` | The console: Story, Simulator, Options (in CLIo's `terminal` look; `"look"` there changes it: `bar`, `line`, `cards`, `ring`, `wheel`). |
+| `menus.json` | The console: Story, Simulator, Arcade, Test lab, Options (in CLIo's `terminal` look; `"look"` there changes it: `bar`, `line`, `cards`, `ring`, `wheel`). |
 | `scenes.json` | The console scene (`wave_menu`: the menu, and the waves that play behind it), the story's scene (`campaign`), and what follows each wave. |
 | `sounds.json`, `texts.json`, `game.json` | Sounds, the words, the game's own settings. |
 
@@ -84,6 +91,7 @@ plays the game as edited. The rules are written up in CLIo's guide once built: `
 python tools/build.py                                   # build/clio: CLIo + waves
 python tools/build.py --test                            # the wave engine's tests and the game's
 python tools/build.py --web dist/incomers-html5.zip     # the upload for itch.io (plays in the browser)
+python tools/build.py --web dist/own.zip --player clio  # the same in CLIo's own terminal (docs/TERMINAL.md)
 python tools/build.py --zip dist/incomers-desktop.zip   # engine + game + launcher, to unpack and play
 ```
 
@@ -107,8 +115,12 @@ opens the editor on it. It is CLIo's own play page, so it behaves as CLIo's game
 incomers.py                 the launcher
 games/incomers/             the game (data only)
 engine/invaders.py          the wave engine: a new kind of CLIo scene ("wave"), written to go into CLIo
-patches/clio-waves.patch    the lines that tell CLIo's loader, scenes, editor and guide about it
-tests/test_invaders.py      the wave engine's tests
+engine/bricks.py            what stands between the two sides (a wave's cover)
+engine/voyage.py            the way to a wave through space (the arcade)
+engine/editor/web/term.mjs  CLIo's own terminal for a web page (docs/TERMINAL.md), of no game in particular
+patches/clio-waves.patch    the lines that tell CLIo's loader, scenes, editor and guide about waves
+patches/clio-terminal.patch the play page's switch between the two terminals
+tests/test_invaders.py      the wave engine's tests; test_voyage.py: cover and voyages; test_term.py: the terminal
 tests/test_incomers.py      the game's: every wave can be won and lost, the pictures fit, it plays on the web page
 tools/build.py              fetches CLIo at a pinned commit, adds the above, packs
 .github/workflows/          the release: a tag builds, tests, and pushes to GitHub and itch.io
@@ -116,9 +128,10 @@ itch/                       the itch.io page: PAGE.md (field by field), page.htm
 tools/itch_art.py           draws the cover, banner, embed image and GIFs from the game (needs Pillow)
 CHANGELOG.md                what each version brought (a release's notes are its section)
 docs/DESIGN.md              the rules and the numbers behind them
+docs/TERMINAL.md            the two terminals of the play page, and how to take the new one into CLIo
 ```
 
-When `engine/invaders.py` and the patch are in CLIo itself, set `CLIO_HOME` to that checkout (or raise the pin
+When the engine's files and the patches are in CLIo itself, set `CLIO_HOME` to that checkout (or raise the pin
 in `tools/build.py`) and this repository is the game folder and a packer.
 
 **CLIo's optional libraries.** The game runs inside a whole CLIo, so CLIo Picture, CLIo Motion's C core and

@@ -442,5 +442,230 @@
     ]
    }
   ]
+ },
+ "sp_rock": {
+  "pixels": [
+   "...ggggg...",
+   "..gggggggg.",
+   ".ggglgggggg",
+   "ggllggggggg",
+   "gggggggdggg",
+   ".gggggddgg.",
+   ".ggddgggg..",
+   "...gggg...."
+  ],
+  "palette": {
+   "g": "#7d776b",
+   "l": "#a8a192",
+   "d": "#5a554c"
+  },
+  "lod": [
+   {
+    "pixels": [
+     ".gggg.",
+     "glgggg",
+     "gggdgg",
+     ".ggg.."
+    ]
+   },
+   {
+    "pixels": [
+     "ggg",
+     ".gg"
+    ]
+   }
+  ]
+ },
+ "sp_mine": {
+  "pixels": [
+   "r....r....r",
+   ".r.ooooo.r.",
+   "..ooooooo..",
+   "rooowwwooor",
+   "..owwwwwo..",
+   "..ooooooo..",
+   ".r.ooooo.r.",
+   "r....r....r"
+  ],
+  "frames": [
+   [
+    "r....r....r",
+    ".r.ooooo.r.",
+    "..ooooooo..",
+    "roooooooooo",
+    "..ooowooo..",
+    "..ooooooo..",
+    ".r.ooooo.r.",
+    "r....r....r"
+   ]
+  ],
+  "palette": {
+   "r": "#8a3a2a",
+   "o": "#c8553a",
+   "w": "#ffd84a"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     "r.oo.r",
+     ".owwo.",
+     ".owwo.",
+     "r.oo.r"
+    ],
+    "frames": [
+     [
+      "r.oo.r",
+      ".oooo.",
+      ".oooo.",
+      "r.oo.r"
+     ]
+    ]
+   },
+   {
+    "pixels": [
+     "ror",
+     "ror"
+    ]
+   }
+  ]
+ },
+ "sp_picket": {
+  "pixels": [
+   "bbb.....bbb",
+   "bbbbbbbbbbb",
+   ".bbwwwwwbb.",
+   ".bbbbbbbbb.",
+   "..bbbbbbb..",
+   "...bb.bb...",
+   "...b...b...",
+   "..........."
+  ],
+  "palette": {
+   "b": "#40c8ff",
+   "w": "#e8f8ff"
+  },
+  "lod": [
+   {
+    "pixels": [
+     "b....b",
+     "bbwwbb",
+     ".bbbb.",
+     ".b..b."
+    ]
+   },
+   {
+    "pixels": [
+     "bbb",
+     "b.b"
+    ]
+   }
+  ]
+ },
+ "sp_drone": {
+  "pixels": [
+   "c.........c",
+   "cc.......cc",
+   ".ccc...ccc.",
+   "..cccwccc..",
+   "...cwwwc...",
+   "....ccc....",
+   "....c.c....",
+   "..........."
+  ],
+  "frames": [
+   [
+    "...........",
+    "ccc.....ccc",
+    "cccc...cccc",
+    "..cccwccc..",
+    "...cwwwc...",
+    "....ccc....",
+    "....c.c....",
+    "..........."
+   ]
+  ],
+  "palette": {
+   "c": "#7fd0ff",
+   "w": "#ff5040"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     "c....c",
+     "ccwwcc",
+     ".cwwc.",
+     "..cc.."
+    ],
+    "frames": [
+     [
+      "......",
+      "ccwwcc",
+      "ccwwcc",
+      "..cc.."
+     ]
+    ]
+   },
+   {
+    "pixels": [
+     "c.c",
+     ".c."
+    ]
+   }
+  ]
+ },
+ "sp_core": {
+  "pixels": [
+   "...........",
+   ".....y.....",
+   "....yyy....",
+   "...yywyy...",
+   "...yywyy...",
+   "....yyy....",
+   ".....y.....",
+   "..........."
+  ],
+  "frames": [
+   [
+    "...........",
+    "...........",
+    "....yyy....",
+    "....ywy....",
+    "....ywy....",
+    "....yyy....",
+    "...........",
+    "..........."
+   ]
+  ],
+  "palette": {
+   "y": "#ffd84a",
+   "w": "#fffff0"
+  },
+  "fps": 2,
+  "lod": [
+   {
+    "pixels": [
+     "..yy..",
+     ".ywwy.",
+     ".ywwy.",
+     "..yy.."
+    ],
+    "frames": [
+     [
+      "..yy..",
+      ".yyyy.",
+      ".yyyy.",
+      "..yy.."
+     ]
+    ]
+   },
+   {
+    "pixels": [
+     ".y.",
+     ".y."
+    ]
+   }
+  ]
  }
 }

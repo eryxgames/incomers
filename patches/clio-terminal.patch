@@ -1,0 +1,382 @@
+diff --git a/engine/editor/web/play.js b/engine/editor/web/play.js
+index b4f1b02..ab18950 100644
+--- a/engine/editor/web/play.js
++++ b/engine/editor/web/play.js
+@@ -4,7 +4,9 @@
+ // Playing CLIo in the browser: this module worker runs Python (Pyodide), loads the engine, clio.py and the games
+ // into it, and runs clio.py on the page's terminal through engine/web.py. The page (play.mjs) and this worker share
+ // memory: the page puts the keys the player types into it, and this worker waits on it (Atomics.wait) - a game can
+-// then wait for a key as it does in a real terminal. Sharing memory needs a page that is cross-origin isolated.
++// then wait for a key as it does in a real terminal. Sharing memory needs a page that is cross-origin isolated. Where
++// it is not, and the browser can put Python aside while it waits (JSPI: Chrome and Edge 137, Firefox 153, Safari 27),
++// the keys come as messages instead: the same buffer, filled here, and Python waits on a promise.
+ 
+ const PYODIDE_VERSION = "314.0.7";
+ const query = new URL(self.location.href).searchParams;
+@@ -16,7 +18,7 @@ const RING = 65536;                                                // the keys'
+ let ctl = null;     // Int32Array: [0] bytes the page has written, [1] bytes read here, [2] columns, [3] rows,
+                     // [4] how often the terminal changed size (back to the same size too: its rows moved all the same)
+ let ring = null;    // Uint8Array: the keys
+-const nap = new Int32Array(new SharedArrayBuffer(4));              // waited on to sleep
++const nap = typeof SharedArrayBuffer === "function" ? new Int32Array(new SharedArrayBuffer(4)) : null;   // waited on to sleep
+ 
+ const say = (text) => postMessage({ type: "status", text });
+ 
+@@ -80,9 +82,83 @@ async function grab(path) {
+   }
+ }
+ 
+-async function start({ shared, argv, kept, game }) {
+-  ctl = new Int32Array(shared, 0, 8);
+-  ring = new Uint8Array(shared, 32, RING);
++// ---- without shared memory: what waits gives a promise, and Python is put aside until it is kept (run_sync)
++let wake = null;                                                   // called when a key or a new size comes
++let turned = 0;                                                    // when messages were last let in
++const turn = new MessageChannel();
++const letIn = () => new Promise((done) => {                        // one turn of the worker's loop: messages come in
++  turn.port1.onmessage = () => { turned = performance.now(); done(); };
++  turn.port2.postMessage(0);
++});
++const slow = {
++  // 1 when read() has something to give or the time is up; asked for only when Python would have waited, and now
++  // and then by a game that never does, whose keys would else stay at the door
++  async wait(ms) {
++    if (Atomics.load(ctl, 0) !== Atomics.load(ctl, 1)) return 1;
++    if (ms === 0) { await letIn(); return 1; }
++    await new Promise((done) => {
++      const timer = ms > 0 ? setTimeout(done, ms) : null;
++      wake = () => { if (timer !== null) clearTimeout(timer); done(); };
++    });
++    wake = null;
++    turned = performance.now();
++    return 1;
++  },
++  async sleep(ms) {
++    if (ms > 0) await new Promise((done) => setTimeout(done, ms));
++    turned = performance.now();
++    return 1;
++  },
++  late() { return performance.now() - turned > 15; },
++  read(n) {
++    const out = io.read(n, 0);
++    if (out.length) postMessage({ type: "took", n: Atomics.load(ctl, 1) });
++    return out;
++  },
++};
++function comes(m) {                                                // from the page: keys, or the terminal's size
++  if (!ctl) return;
++  if (m.cmd === "keys") {
++    const written = ctl[0];
++    if (written - ctl[1] + m.bytes.length > RING) return;
++    for (let i = 0; i < m.bytes.length; i++) ring[(written + i) % RING] = m.bytes[i];
++    ctl[0] = written + m.bytes.length;
++  } else {
++    ctl[2] = m.cols; ctl[3] = m.rows; ctl[4]++;
++  }
++  if (wake) wake();
++}
++const SLOW = `
++from pyodide.ffi import run_sync as _run_sync
++
++class _Page:
++    """The page's io (play.js) with the waits done by putting Python aside."""
++    def __init__(self, io, slow):
++        self.io, self.slow = io, slow
++
++    def __getattr__(self, name):
++        return getattr(self.io, name)
++
++    def read(self, n, ms):
++        if ms or self.slow.late():
++            _run_sync(self.slow.wait(ms))
++        return self.slow.read(n)
++
++    def sleep(self, ms):
++        _run_sync(self.slow.sleep(ms))
++
++import clio_slow
++clio_page = _Page(clio_page, clio_slow)
++`;
++
++async function start({ shared, size, argv, kept, game }) {
++  if (shared) {
++    ctl = new Int32Array(shared, 0, 8);
++    ring = new Uint8Array(shared, 32, RING);
++  } else {
++    ctl = Int32Array.of(0, 0, ...(size || [80, 24]), 0, 0, 0, 0);
++    ring = new Uint8Array(RING);
++  }
+   say("Fetching Python…");
+   const { loadPyodide } = await import(INDEX + "pyodide.mjs");
+   const pyodide = await loadPyodide({ indexURL: INDEX });
+@@ -112,11 +188,13 @@ async function start({ shared, argv, kept, game }) {
+   say("");
+   postMessage({ type: "started" });
+   pyodide.globals.set("ARGV", argv || []);
+-  const code = pyodide.runPython(`
++  if (!shared) pyodide.registerJsModule("clio_slow", slow);
++  const code = await pyodide[shared ? "runPython" : "runPythonAsync"](`
+ import os, sys
+ sys.path.insert(0, "/app")
+ os.chdir("/app")
+ import clio_page
++${shared ? "" : SLOW}
+ from engine import web
+ web.run(clio_page, list(ARGV))
+ `);
+@@ -124,6 +202,7 @@ web.run(clio_page, list(ARGV))
+ }
+ 
+ self.onmessage = async (event) => {
++  if (event.data.cmd === "keys" || event.data.cmd === "size") return comes(event.data);
+   if (event.data.cmd !== "start") return;
+   try {
+     await start(event.data);
+diff --git a/engine/editor/web/play.mjs b/engine/editor/web/play.mjs
+index 7165b61..0a499bd 100644
+--- a/engine/editor/web/play.mjs
++++ b/engine/editor/web/play.mjs
+@@ -9,13 +9,19 @@
+ //   play.html?demo               the tech demo
+ //   play.html?edited=ID          the game the editor hands over (its Play button), as last saved
+ //   ?pyodide=URL ?npm=URL        Python and xterm.js from elsewhere than jsDelivr (a local copy, another mirror)
++//   ?term=clio                   CLIo's own terminal (term.mjs) in place of xterm.js: held keys with their releases,
++//                                exact blocks and dots, a gamepad; with it ?crt=1 (a tube) and ?dots=solid
++//   ?keys=messages               the keys as messages, not in shared memory (JSPI): no isolation needed, so the page
++//                                plays in another site's frame. By itself where memory cannot be shared
+ 
+ const query = new URLSearchParams(location.search);
+ const NPM = query.get("npm") || "https://cdn.jsdelivr.net/npm/";
+ const XTERM = NPM + "@xterm/xterm@6.0.0/";
+ const FIT = NPM + "@xterm/addon-fit@0.11.0/lib/addon-fit.mjs";
+ const WEBGL = NPM + "@xterm/addon-webgl@0.19.0/lib/addon-webgl.mjs";
++const OWN = query.get("term") === "clio";
+ const RING = 65536;
++const SUSPENDS = typeof WebAssembly === "object" && typeof WebAssembly.Suspending === "function";     // JSPI
+ const GAMES = { rootless: "RØØTLESS", ironlid: "IRONLID", erebus: "Erebus: Last Watch", depths: "The Hollow", derelict: "Derelict" };
+ const $ = (id) => document.getElementById(id);
+ const EMBEDDED = (() => { try { return window.top !== window.self; } catch (err) { return true; } })();
+@@ -46,7 +52,13 @@ function argv(touch) {
+ }
+ 
+ // ---------------------------------------------------------------- shared memory: needs cross-origin isolation
++// - or a browser that lets Python wait for a message (JSPI): then nothing is shared, and any page or frame will do
++let shares = true;
+ async function isolate() {
++  if (SUSPENDS && (query.get("keys") === "messages" || (EMBEDDED && !self.crossOriginIsolated))) {
++    shares = false;
++    return true;
++  }
+   if (self.crossOriginIsolated) return true;
+   if (!EMBEDDED && "serviceWorker" in navigator && !sessionStorage.getItem("clio-coi-tried")) {
+     // a static site (GitHub Pages) cannot send the headers: a service worker of ours adds them, then a reload
+@@ -58,6 +70,10 @@ async function isolate() {
+       return false;
+     } catch (err) { /* fall through */ }
+   }
++  if (SUSPENDS) {
++    shares = false;
++    return true;
++  }
+   const here = location.href;
+   if (EDITED && EMBEDDED) {                                  // a new tab would not see the game the editor handed over
+     cover("This frame does not let a game and its keys share memory. Open the editor in a tab of its own, open your game there and press Play.",
+@@ -184,27 +200,10 @@ function unmute() {                                         // the first key or
+ }
+ 
+ // ---------------------------------------------------------------- the terminal and the game
+-async function main() {
+-  if (!(await isolate())) return;
+-  let edited = null;
+-  if (EDITED) {
+-    edited = await handedOver(EDITED);
+-    if (!edited) {
+-      return cover("There is no game from the editor here. Open it in the editor and press Play there.", [["Back to the editor", backToEditor]]);
+-    }
+-    document.title = edited.title + " - CLIo";
+-    $("bar-title").textContent = `${edited.title}, as saved in the editor`;
+-    $("bar-again").addEventListener("click", () => location.reload());
+-    $("bar-back").addEventListener("click", backToEditor);
+-    $("bar").hidden = false;
+-  }
+-  cover("Fetching the terminal…");
++async function xterm(size) {
+   const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href: XTERM + "css/xterm.css" });
+   document.head.append(link);
+   const [{ Terminal }, { FitAddon }] = await Promise.all([import(XTERM + "lib/xterm.mjs"), import(FIT)]);
+-  const touch = matchMedia("(pointer: coarse)").matches;      // a phone: keys under the picture, no keyboard on a tap
+-  if (touch) document.body.classList.add("touch");
+-  const size = Math.max(9, Math.min(17, Math.floor(window.innerWidth / (touch ? 60 : 105) / 0.6)));
+   const term = new Terminal({
+     fontFamily: '"DejaVu Sans Mono", "Cascadia Mono", "Cascadia Code", Consolas, Menlo, "Liberation Mono", monospace',
+     fontSize: size, lineHeight: 1, letterSpacing: 0, cursorBlink: false, scrollback: 0, convertEol: true,    // a newline returns to the left, as a terminal does
+@@ -222,6 +221,73 @@ async function main() {
+     } catch (err) { /* the DOM renderer draws them with the font */ }
+   }
+   fit.fit();
++  return { term, fit };
++}
++async function own(size) {                                   // CLIo's: one small file of this folder, nothing fetched elsewhere
++  const { ClioTerminal } = await import("./term.mjs");
++  const term = new ClioTerminal({
++    fontSize: size, crt: query.has("crt") && query.get("crt") !== "0", dots: query.get("dots") === "solid" ? "solid" : "round",
++    painter: query.get("renderer") === "plain" ? "plain" : "auto",
++  });
++  term.open($("screen"));
++  return { term, fit: term };
++}
++
++// What goes to the game: the keys typed and the terminal's size - in memory it shares, or as messages.
++function sharing() {
++  const shared = new SharedArrayBuffer(32 + RING);
++  const ctl = new Int32Array(shared, 0, 8);                  // as play.js reads it
++  const ring = new Uint8Array(shared, 32, RING);
++  return {
++    shared,
++    size(cols, rows) {
++      Atomics.store(ctl, 2, cols);
++      Atomics.store(ctl, 3, rows);
++      Atomics.add(ctl, 4, 1);                                // the game draws the whole screen again: a smaller terminal
++      Atomics.notify(ctl, 0);                                // moved its rows, even if it is back to the size it had
++    },
++    send(bytes) {
++      const written = Atomics.load(ctl, 0);
++      if (written - Atomics.load(ctl, 1) + bytes.length > RING) return;   // far behind: dropped, as a terminal would
++      for (let i = 0; i < bytes.length; i++) ring[(written + i) % RING] = bytes[i];
++      Atomics.store(ctl, 0, written + bytes.length);
++      Atomics.notify(ctl, 0);
++    },
++    idle: () => Atomics.load(ctl, 0) === Atomics.load(ctl, 1),
++  };
++}
++function messaging() {
++  let worker = null, sent = 0, taken = 0, size = [80, 24];
++  return {
++    shared: null,
++    to(w) { worker = w; },
++    get now() { return size; },
++    size(cols, rows) { size = [cols, rows]; if (worker) worker.postMessage({ cmd: "size", cols, rows }); },
++    send(bytes) { if (worker) { sent += bytes.length; worker.postMessage({ cmd: "keys", bytes }); } },
++    took(n) { taken = n; },
++    idle: () => sent === taken,
++  };
++}
++
++async function main() {
++  if (!(await isolate())) return;
++  let edited = null;
++  if (EDITED) {
++    edited = await handedOver(EDITED);
++    if (!edited) {
++      return cover("There is no game from the editor here. Open it in the editor and press Play there.", [["Back to the editor", backToEditor]]);
++    }
++    document.title = edited.title + " - CLIo";
++    $("bar-title").textContent = `${edited.title}, as saved in the editor`;
++    $("bar-again").addEventListener("click", () => location.reload());
++    $("bar-back").addEventListener("click", backToEditor);
++    $("bar").hidden = false;
++  }
++  cover("Fetching the terminal…");
++  const touch = matchMedia("(pointer: coarse)").matches;      // a phone: keys under the picture, no keyboard on a tap
++  if (touch) document.body.classList.add("touch");
++  const size = Math.max(9, Math.min(17, Math.floor(window.innerWidth / (touch ? 60 : 105) / 0.6)));
++  const { term, fit } = await (OWN ? own(size) : xterm(size));
+   // On a touch screen the terminal's input field keeps no focus unless "abc" asked for the keyboard (or a real
+   // keyboard is used): a phone opens its keyboard whenever that field has the focus, whatever inputmode says, and
+   // xterm takes the focus on every touch. Keys come from the buttons and taps on the picture as mouse reports.
+@@ -236,17 +302,10 @@ async function main() {
+   }
+   const focus = () => { if (typing || keyboard) term.focus(); };
+   focus();
+-  window.clio = { term };                                    // for a look from the browser's console, and tests
++  const link = shares ? sharing() : messaging();
++  window.clio = { term, link, own: OWN, shares };            // for a look from the browser's console, and tests
+ 
+-  const shared = new SharedArrayBuffer(32 + RING);
+-  const ctl = new Int32Array(shared, 0, 8);                  // as play.js reads it
+-  const ring = new Uint8Array(shared, 32, RING);
+-  const sizeTo = () => {
+-    Atomics.store(ctl, 2, term.cols);
+-    Atomics.store(ctl, 3, term.rows);
+-    Atomics.add(ctl, 4, 1);                                  // the game draws the whole screen again: a smaller terminal
+-    Atomics.notify(ctl, 0);                                  // moved its rows, even if it is back to the size it had
+-  };
++  const sizeTo = () => link.size(term.cols, term.rows);
+   sizeTo();
+   term.onResize(() => {
+     sizeTo();
+@@ -256,12 +315,7 @@ async function main() {
+   const encode = new TextEncoder();
+   const send = (text) => {
+     unmute();
+-    const bytes = encode.encode(text);
+-    const written = Atomics.load(ctl, 0);
+-    if (written - Atomics.load(ctl, 1) + bytes.length > RING) return;     // far behind: dropped, as a terminal would
+-    for (let i = 0; i < bytes.length; i++) ring[(written + i) % RING] = bytes[i];
+-    Atomics.store(ctl, 0, written + bytes.length);
+-    Atomics.notify(ctl, 0);
++    link.send(encode.encode(text));
+   };
+   term.onData(send);
+   term.onTitleChange((title) => { document.title = title || (edited ? edited.title + " - CLIo" : "CLIo"); });
+@@ -270,22 +324,28 @@ async function main() {
+   // a key at a time once the game has taken the last one. A click without a touch (assistive tools) counts too.
+   const QUIET = /^(\x1b\[[ABCD]|[ ,.\]])$/;
+   const ARROW = /^\x1b\[[ABCD]$/;
+-  const idle = () => Atomics.load(ctl, 0) === Atomics.load(ctl, 1);
++  // CLIo's own terminal tells a game that asks when a key is let go: a button under a finger is then held like one.
++  const idle = () => link.idle();
++  const HELD = { "\x1b[A": "ArrowUp", "\x1b[B": "ArrowDown", "\x1b[C": "ArrowRight", "\x1b[D": "ArrowLeft",
++    "\x1b": "Escape", "\t": "Tab", "\r": "Enter" };
+   for (const b of document.querySelectorAll("#keys button[data-key]")) {
+-    const key = b.dataset.key, press = () => send((QUIET.test(key) ? "\x15" : "") + key);
++    const key = b.dataset.key, name = HELD[key] || key;
++    const press = () => {
++      if (term.events) { unmute(); term.hold(name); } else send((QUIET.test(key) ? "\x15" : "") + key);
++    };
+     let held = null, at = 0;
+-    const lift = () => { clearTimeout(held); clearInterval(held); held = null; };
++    const lift = () => { clearTimeout(held); clearInterval(held); held = null; if (term.release) term.release(name); };
+     b.addEventListener("pointerdown", (e) => {
+       e.preventDefault();
+       at = Date.now();
+       press();
+-      if (ARROW.test(key)) {
++      if (ARROW.test(key) && !term.events) {
+         lift();
+         held = setTimeout(() => { held = setInterval(() => { if (idle()) press(); }, 90); }, 380);
+       }
+     });
+     for (const end of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(end, lift);
+-    b.addEventListener("click", () => { if (Date.now() - at > 700) press(); });
++    b.addEventListener("click", () => { if (Date.now() - at > 700) { press(); if (term.release) term.release(name); } });
+   }
+   $("type").addEventListener("click", () => {                // the phone's keyboard, for typing a command
+     if (!touch || !area) return term.focus();
+@@ -303,7 +363,7 @@ async function main() {
+     const box = $("screen");
+     let from = null;
+     const cell = (t) => {
+-      const r = box.querySelector(".xterm-screen").getBoundingClientRect();
++      const r = (term.canvas || box.querySelector(".xterm-screen")).getBoundingClientRect();
+       const c = Math.floor((t.clientX - r.left) / (r.width / term.cols)) + 1;
+       const w = Math.floor((t.clientY - r.top) / (r.height / term.rows)) + 1;
+       return [Math.max(1, Math.min(term.cols, c)), Math.max(1, Math.min(term.rows, w))];
+@@ -328,6 +388,7 @@ async function main() {
+     else if (m.type === "status") { if (m.text) cover(m.text); }
+     else if (m.type === "started") { $("cover").hidden = true; focus(); }
+     else if (m.type === "sound") play(m);
++    else if (m.type === "took") link.took(m.n);
+     else if (m.type === "saved") keep(m.path, m.data);
+     else if (m.type === "removed") forget(m.path);
+     else if (m.type === "ended") {
+@@ -340,7 +401,8 @@ async function main() {
+   };
+   worker.onerror = (e) => cover("CLIo could not start here.", [["Try again", () => location.reload()]], e.message || "");
+   const game = edited ? { dir: EDITED_DIR, files: edited.files } : null;
+-  worker.postMessage({ cmd: "start", shared, argv: argv(touch), kept: await keptFiles(), game });
++  worker.postMessage({ cmd: "start", shared: link.shared, size: link.now, argv: argv(touch), kept: await keptFiles(), game });
++  if (link.to) link.to(worker);                              // (a key pressed before this one is not the game's yet)
+ }
+ 
+ main().catch((err) => cover("CLIo could not start here.", [["Try again", () => location.reload()]], String(err && err.stack || err)));

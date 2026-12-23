@@ -13,7 +13,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
-from engine import invaders  # noqa: E402
+from engine import bricks, invaders, voyage  # noqa: E402
 from engine.data import GameData  # noqa: E402
 from engine.invaders import FP, HALF, View, autoplay, make  # noqa: E402
 from engine.realtime import Controls  # noqa: E402
@@ -290,6 +290,83 @@ class BalanceTests(unittest.TestCase):
         a = led(self.data, "p3", ["bj...ggg", "gg...ggg", "s....gg"], aimed)
         b = led(self.data, "p3", ["bj...ggg", "gg...ggg", "s....gg"], aimed)
         self.assertEqual(a.key(), b.key())
+
+
+def flier(st):
+    """A plain way through space: out of the way of what comes, towards what is worth having; ``(pressed, held)``."""
+    if st.phase == "draft":
+        for c, r in sorted(((c, r) for c in range(st.grid[0]) for r in range(2)), key=lambda k: (k[1], abs(k[0] - 4))):
+            if (c, r) not in st.draft:
+                st.place(c, r, "grunt", quiet=True)
+        return ["enter"], ()
+    if st.phase == "play":
+        g, p = st.gun(), st.plat
+        return (["space"] if g is not None and abs(p.cx - g.cx) < FP // 2 else []) + (["down"] if st.command >= 4 else []), ()
+    if st.phase == "arrive" or st.tick % 3:
+        return [], ("space",)
+    units = st.formed()
+    good = [t for t in st.things if t.kind in ("core", "stray") and t.y > st.flag.y - FP]
+    gates = [t for t in st.things if t.kind == "gate"][:2]
+    want = min(good, key=lambda t: t.y).cx if good else st.flag.cx
+    if gates:
+        want = (max(gates, key=lambda g: len(g.what[1])).what[0] * 2 + 1) * st.W * FP // 4
+
+    def cost(way):
+        bad = 0
+        for u in units:
+            x = u.x + way * HALF
+            bad += sum(20 for t in st.things if t.kind in voyage.HAZARDS and abs(x - t.x) < FP and -FP < t.y - u.y < 4 * FP)
+            bad += sum(8 for s in st.shots if s.owner == "platform" and x < s.x < x + FP and 0 < s.y - u.y < 4 * FP)
+        return bad * 1000 + min(abs(u.cx + way * HALF - want) for u in units), abs(way), way
+    way = min(cost(w) for w in (0, -1, 1))[2]
+    keys = [{-1: "left", 1: "right"}[way]] if way else []
+    return keys + (["1"] if st.recruit == "call" and st.points >= st.fee("grunt") else []), ("space",)
+
+
+class TrialTests(unittest.TestCase):
+    """What the Test lab offers: every cover on every module, every way to grow on the arcade's course."""
+    @classmethod
+    def setUpClass(cls):
+        cls.data = GameData(GAME)
+
+    def test_the_lab_offers_what_there_is(self):
+        lab = next(i for i in self.data.menus["front"]["items"] if i.get("id") == "lab")
+        rows = {i["var"]: [c[0] for c in i["choices"]] for i in lab["items"] if i.get("kind") == "cycle"}
+        self.assertEqual(rows[bricks.VAR], ["auto", "none"] + list(bricks.COVERS))
+        self.assertEqual(rows[voyage.VAR], ["auto"] + list(voyage.RECRUITS))
+        for i in lab["items"]:
+            for e in i.get("effects") or []:
+                self.assertTrue(self.data.scenes[e["goto"]].get("wave") in self.data.waves)
+
+    def test_no_cover_makes_the_first_module_hopeless_or_endless(self):
+        for name in bricks.COVERS:
+            st = autoplay(make(self.data, "h1", cover=name), "ace", self.data)
+            self.assertEqual(st.result, "won", name)
+        for name in bricks.COVERS:
+            for wave in HOLD + SEND:
+                st = autoplay(make(self.data, dict(invaders.spec_of(self.data, wave), side="hold"), cover=name, name=wave), "sniper", self.data)
+                self.assertIn(st.result, ("won", "lost"), (name, wave))
+
+    def test_every_way_to_grow_comes_to_the_planet(self):
+        for way in voyage.RECRUITS:
+            st = make(self.data, "arcade", recruit=way, exact=True)
+            st.paused = None
+            while not st.result and st.tick < 20 * 400:
+                keys, held = flier(st)
+                st.step(Controls(st.tick, held, keys))
+            s = st.stats()
+            self.assertTrue(s["reached"], (way, s))
+            self.assertGreaterEqual(s["joined"], 6, way)
+            self.assertIn(st.result, ("won", "lost"))
+            self.assertTrue(60 < s["seconds"] < 240, s["seconds"])
+
+    def test_one_that_does_nothing_does_not(self):
+        for way in voyage.RECRUITS:
+            st = make(self.data, "arcade", recruit=way, exact=True)
+            st.paused = None
+            while not st.result and st.tick < 20 * 400:
+                st.step(Controls(st.tick, (), ["enter"] if st.phase == "draft" else ()))
+            self.assertEqual(st.result, "lost", way)
 
 
 class ScreenTests(unittest.TestCase):

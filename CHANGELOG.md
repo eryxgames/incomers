@@ -3,6 +3,28 @@
 Notable changes to INCOMERS. A tag `vX.Y.Z` with a section here is released by
 `.github/workflows/release.yml` (GitHub, and itch.io).
 
+## 0.4.0 - 2026-12-22
+
+Two ideas on trial, in variants to compare, and a terminal of its own for the browser. The console has a
+**Test lab** for them: choose a variant, play it, choose another; the picture behind the menu shows a cover at once.
+
+- **Cover, a trial.** A thin band of bricks between the platform and the incomers, that shots from both sides,
+  bombs, rogues and a formation coming down take apart. Under a whole roof the platform is safe and cannot fire: a
+  hole is open for both. Five of them (*Test lab -> Cover*), on any module: Bunkers, Wall, City (houses fall when
+  half gone, and count), Mending wall (a hole lasts eight seconds) and Convoy (blocks that move). The pilots know
+  it: they leave shots alone that it stops, open a way when there is none, and hide while the gun is hot.
+- **Arcade, a trial.** One incomer sets out through three sectors of space - rocks, mines, pickets that fire, drones
+  that hunt - and takes others along to a planet, where an ace waits behind a city. Four ways to grow (*Test lab ->
+  Arcade: to grow*) on one and the same course: Depots (cores buy a formation between sectors), Call in (1-4 buy
+  one at once), Docking (touch a stray and it joins on that side) and Gates (fly through the one you want).
+- **CLIo's own terminal for the browser, a trial** (`docs/TERMINAL.md`). Keys held and let go are told as such, so
+  the platform slides at once and stops at once; blocks and dots are exact at any size; a tube, a gamepad, fingers
+  held on the picture; nothing fetched from a CDN but Python. Where the browser can, the page also plays in another
+  site's frame with no special headers. The page keeps xterm.js unless asked (`?term=clio`, or
+  `tools/build.py --web ZIP --player clio`).
+- The editor has forms for a wave's cover and its voyage, and the rocks and drones are sprites like the rest.
+- Built on CLIo's main of 2026-12-18 (`22894e7`).
+
 ## 0.3.0 - 2026-12-18
 
 - **The story is one file.** `games/incomers/campaigns.json` holds the recruit set: its sets in
