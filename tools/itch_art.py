@@ -5,13 +5,14 @@
 of waves played by the engine.
 
     python tools/itch_art.py                 all of them, into itch/
-    python tools/itch_art.py cover gif       some of them (cover, embed, banner, gif)
+    python tools/itch_art.py cover gif       some of them (cover, embed, banner, gif; "gif arcade": that one)
 
     itch/cover.png        630 x 500   the cover (itch.io's recommended size): the title over a formation
     itch/embed.png        640 x 360   behind the "Run game" button of the page's game frame
     itch/banner.png       960 x 280   the page's header image
     itch/hold.gif         640 x 360   HOLD 2 played by a pilot (for the description)
     itch/pacify.gif       640 x 360   PACIFY 2 by hand, seen from behind (for the description)
+    itch/arcade.gif       640 x 360   ARCADE, a sector of the long way (for the description and the devlog)
 
 Every pixel is one of the game's: a sprite's pixel is 5 by 5 of the picture's (4 by 4 in the GIFs, where the
 picture is the engine's own, cell for cell, as half blocks show it). Needs Pillow (pip install pillow), and
@@ -214,7 +215,10 @@ def gif(invaders, data, path, stage, step, seconds=9.0, every=2):
     return len(frames), len(colours)
 
 
-def gifs(invaders, data, which=("hold", "pacify")):
+ARCADE = (0, 84, 15.0)                                     # the sector (from 0), its tick to start at, and for how long
+
+
+def gifs(invaders, data, which=("hold", "pacify", "arcade")):
     from engine.realtime import Controls
     out = []
     if "hold" in which:
@@ -233,6 +237,18 @@ def gifs(invaders, data, which=("hold", "pacify")):
         st.launch()
         out.append(("pacify.gif",) + gif(invaders, data, os.path.join(OUT, "pacify.gif"), st,
                                          lambda s: s.step(Controls(s.tick, (), by_hand(s, invaders.FP)))))
+    if "arcade" in which:
+        sys.path.insert(0, os.path.join(ROOT, "tests"))
+        from test_incomers import flier                  # (the plain way through space of the game's tests)
+
+        def fly(s):
+            keys, held = flier(s)
+            s.step(Controls(s.tick, held, keys))
+        st = invaders.make(data, "arcade_long", recruit="docking", exact=True)
+        st.paused = None
+        while not st.result and not (st.phase == "fly" and st.sector == ARCADE[0] and st.at >= ARCADE[1]):
+            fly(st)
+        out.append(("arcade.gif",) + gif(invaders, data, os.path.join(OUT, "arcade.gif"), st, fly, seconds=ARCADE[2]))
     return out
 
 
@@ -251,7 +267,8 @@ def main(argv):
         banner_img(banner, invaders, data).save(os.path.join(OUT, "banner.png"))
         made.append("banner.png")
     if "gif" in which:
-        for name, n, colours in gifs(invaders, data):
+        only = [w for w in ("hold", "pacify", "arcade") if w in which] or ("hold", "pacify", "arcade")
+        for name, n, colours in gifs(invaders, data, only):
             made.append("%s (%d frames, %d colours)" % (name, n, colours))
     for m in made:
         path = os.path.join(OUT, m.split(" ")[0])

@@ -38,8 +38,8 @@ BUILD = os.path.join(ROOT, "build", "clio")
 GAME = "incomers"
 STAMP = ".incomers-build"
 OVERLAY = ("engine/invaders.py", "engine/bricks.py", "engine/voyage.py", "engine/editor/web/term.mjs",
-           "tests/test_invaders.py", "tests/test_voyage.py", "tests/test_term.py")
-PATCHES = ("clio-waves.patch", "clio-terminal.patch")      # waves in the engine; CLIo's own terminal on the play page
+           "tests/test_invaders.py", "tests/test_voyage.py", "tests/test_term.py", "tests/test_soundtracks.py")
+PATCHES = ("clio-waves.patch", "clio-music.patch", "clio-terminal.patch")      # see README.md
 LEFT_OUT = shutil.ignore_patterns(".git", "__pycache__", "*.pyc", "build", "dist", "saves", ".editor-backup")
 
 
@@ -234,6 +234,75 @@ print(hosted.pack(%(out)r))
 """
 
 
+def baked_tracks():
+    """What the browser version needs as sound files: ``{file name: (song, mark)}`` for every track of every
+    soundtrack in game.json, with its melody, with it far off and without it. The mark is of the song, to know a file
+    made from another one."""
+    return {name: (song, mark) for _sid, _role, _how, name, song, mark in _pieces()}
+
+
+def _pieces():
+    import hashlib
+    tree = os.path.join(BUILD)
+    if tree not in sys.path:
+        sys.path.insert(0, tree)
+    from engine.audio import MELODY, with_melody
+    from engine.audio.compose import compose
+    sets, songs = _sets()
+    seen = {}
+    for sid, tracks in sets.items():
+        for role, track in tracks.items():
+            if role in ("name", "about", "melody"):
+                continue
+            g = track["generate"] if isinstance(track, dict) else None
+            whole = compose(g["seed"], g["mood"], g.get("bars", 16), sound=g.get("sound", "chip"), form=g.get("form")) if g \
+                else songs[track]
+            for how in MELODY:
+                song = with_melody(whole, how)
+                mark = hashlib.sha1(json.dumps(song, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+                name = seen.setdefault(mark, "%s_%s%s" % (sid, role, "" if how == "full" else "-" + how))
+                yield sid, role, how, name, song, mark
+
+
+def _sets():
+    with open(os.path.join(ROOT, "games", GAME, "game.json"), encoding="utf-8") as f:
+        sets = json.load(f).get("music_sets") or {}
+    with open(os.path.join(ROOT, "games", GAME, "music.json"), encoding="utf-8") as f:
+        return sets, json.load(f)
+
+
+def with_baked(game):
+    """game.json for the browser: every track of every soundtrack is a sound file. The file names, for the page."""
+    pieces = list(_pieces())
+    want = {name: mark for _sid, _role, _how, name, _song, mark in pieces}
+    folder = os.path.join(ROOT, "soundtrack", "baked")
+    with open(os.path.join(folder, "baked.json"), encoding="utf-8") as f:
+        have = json.load(f)
+    old = sorted(n for n, m in want.items() if have.get(n) != m or not os.path.exists(os.path.join(folder, n + ".ogg")))
+    if old:
+        raise SystemExit("Not baked, or from an older song: %s. Run: python soundtrack/make.py --bake" % ", ".join(old))
+    for sid, role, how, name, _song, _mark in pieces:
+        if how == "full":
+            game["music_sets"][sid][role] = {}
+        game["music_sets"][sid][role]["file" if how == "full" else how] = "music/%s.ogg" % name
+    return game, sorted(want)
+
+
+LOCAL_JS = """// Made by tools/build.py: what index.html needs when it is opened from a disk, where a browser fetches nothing.
+(async () => {
+  const say = (t) => { document.getElementById("say").textContent = t; };
+  try {
+    const packed = Uint8Array.from(atob("%s"), (c) => c.charCodeAt(0));
+    const files = JSON.parse(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+    const web = "engine/editor/web/", js = (text) => URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+    self.CLIO_LOCAL = { files, term: js(files[web + "term.mjs"]), 
+      worker: "data:text/javascript;charset=utf-8," + encodeURIComponent(files[web + "play.js"]) };     // (a module from a blob: is refused here)
+    await import(js(files[web + "play.mjs"]));
+  } catch (err) { say("This browser could not open the game from a disk (" + (err && err.message || err) + "). Serve the folder: python -m http.server, then http://localhost:8000"); }
+})();
+"""
+
+
 PLAYERS = {"xterm": 'const OWN = query.get("term") === "clio";', "clio": 'const OWN = query.get("term") !== "xterm";'}
 
 
@@ -249,9 +318,25 @@ def web(out, player="xterm"):
                    stdout=subprocess.DEVNULL)
     notice = open(os.path.join(ROOT, "NOTICE"), encoding="utf-8").read()
     n = 0
+    web_ = "engine/editor/web/"
+    at = "games/%s/" % GAME
+    packed = {}                                          # the files for local.js, as they go into the zip
     with zipfile.ZipFile(raw) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        manifest = json.loads(src.read(web_ + "manifest.json").decode("utf-8"))
+        game, tracks = with_baked(json.loads(src.read(at + "game.json").decode("utf-8")))
+        manifest["later"] = [at + "music/%s.ogg" % t for t in tracks]
+        needed = set(manifest["engine"]) | set(manifest["play"]) | {web_ + f for f in ("play.js", "play.mjs", "term.mjs", "manifest.json")}
         for item in src.infolist():
-            if item.filename == "index.html":
+            if item.filename == at + "music.json":       # (the songs are files here; their notes are not needed)
+                data = "{}\n"
+                dst.writestr(item, data)
+            elif item.filename == at + "game.json":
+                data = json.dumps(game, ensure_ascii=False, indent=1) + "\n"
+                dst.writestr(item, data)
+            elif item.filename == web_ + "manifest.json":
+                data = json.dumps(manifest, indent=1) + "\n"
+                dst.writestr(item, data)
+            elif item.filename == "index.html":
                 dst.writestr("index.html", INDEX % {"game": GAME})
             elif item.filename == "NOTICE":
                 dst.writestr("NOTICE", notice + "\n----\n\n" + src.read(item).decode("utf-8"))
@@ -262,11 +347,23 @@ def web(out, player="xterm"):
                     raise SystemExit("play.mjs has changed: its list of games (%s) was not found." % known)
                 if page.count(PLAYERS["xterm"]) != 1:
                     raise SystemExit("play.mjs has changed: its choice of terminal was not found.")
-                page = page.replace(PLAYERS["xterm"], PLAYERS[player])
-                dst.writestr(item, page.replace(known, '%s %s: "INCOMERS",' % (known, GAME)))
+                page = page.replace(known, '%s %s: "INCOMERS",' % (known, GAME))
+                dst.writestr(item, page.replace(PLAYERS["xterm"], PLAYERS[player]))
+                data = page.replace(PLAYERS["xterm"], PLAYERS["clio"])     # (from a disk: always CLIo's own terminal)
             else:
-                dst.writestr(item, src.read(item))
+                data = src.read(item)
+                dst.writestr(item, data)
+            if item.filename in needed:
+                packed[item.filename] = data if isinstance(data, str) else data.decode("utf-8")
             n += 1
+        for t in tracks:
+            dst.write(os.path.join(ROOT, "soundtrack", "baked", t + ".ogg"), at + "music/%s.ogg" % t, zipfile.ZIP_STORED)
+            n += 1
+        import base64
+        import gzip
+        blob = gzip.compress(json.dumps(packed, ensure_ascii=False).encode("utf-8"), 9, mtime=0)
+        dst.writestr("local.js", LOCAL_JS % base64.b64encode(blob).decode("ascii"))
+        n += 1
     os.remove(raw)
     say("%s: %d files, %.1f MB. On itch.io: an HTML project, this zip as the upload, 'This file will be played "
         "in the browser', and SharedArrayBuffer support ticked." % (os.path.relpath(out, ROOT), n,
@@ -307,7 +404,8 @@ def test():
     put_game(tree)
     shutil.copyfile(os.path.join(ROOT, "tests", "test_incomers.py"), os.path.join(tree, "tests", "test_incomers.py"))
     return subprocess.call([sys.executable, "-m", "unittest", "tests.test_invaders", "tests.test_voyage",
-                            "tests.test_term", "tests.test_incomers"], cwd=tree)
+                            "tests.test_term", "tests.test_soundtracks", "tests.test_incomers"], cwd=tree,
+                           env=dict(os.environ, INCOMERS_REPO=ROOT))
 
 
 def version():

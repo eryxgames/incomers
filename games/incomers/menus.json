@@ -15,6 +15,62 @@
     ]
    },
    {
+    "id": "arcade",
+    "label": "Arcade",
+    "title": "Arcade",
+    "hint": "One incomer, a long way from anywhere. Take others along; there is a planet at the end.",
+    "items": [
+     {
+      "id": "arcade_short",
+      "label": "One incomer",
+      "hint": "The short run: three sectors, one planet. About two minutes.",
+      "effects": [
+       {
+        "goto": "arcade"
+       }
+      ]
+     },
+     {
+      "id": "arcade_long",
+      "label": "The long way",
+      "hint": "Seven sectors, three planets, and those who land come back up. About five minutes.",
+      "effects": [
+       {
+        "goto": "arcade_long"
+       }
+      ]
+     },
+     {
+      "kind": "cycle",
+      "label": "To grow",
+      "var": "wave_recruit",
+      "choices": [
+       [
+        "auto",
+        "As the module"
+       ],
+       [
+        "depot",
+        "Depots"
+       ],
+       [
+        "call",
+        "Call in"
+       ],
+       [
+        "docking",
+        "Docking"
+       ],
+       [
+        "gates",
+        "Gates"
+       ]
+      ],
+      "hint": "Depots: cores buy a formation between sectors. Call in: 1-4 buy at once. Docking: touch a stray. Gates: fly through the one you want."
+     }
+    ]
+   },
+   {
     "id": "simulator",
     "label": "Simulator",
     "title": "Simulator",
@@ -92,16 +148,6 @@
     ]
    },
    {
-    "id": "arcade",
-    "label": "Arcade",
-    "hint": "One incomer, three sectors of space, a planet at the end. Take others along.",
-    "effects": [
-     {
-      "goto": "arcade"
-     }
-    ]
-   },
-   {
     "id": "lab",
     "label": "Test lab",
     "title": "Test lab",
@@ -170,7 +216,99 @@
         "Gates"
        ]
       ],
-      "hint": "Depots: cores buy a formation between sectors. Call in: 1-4 buy at once. Docking: touch a stray. Gates: fly through the one you want."
+      "hint": "Depots: cores buy a formation between sectors. Call in: 1-4 buy at once. Docking: touch a stray. Gates: fly through the one you want.",
+      "id": "lab_wave_recruit"
+     },
+     {
+      "kind": "cycle",
+      "label": "Soundtrack",
+      "var": "music_set",
+      "choices": [
+       [
+        "legion",
+        "Legion"
+       ],
+       [
+        "incoming",
+        "Incoming"
+       ],
+       [
+        "machine",
+        "Machine"
+       ],
+       [
+        "cartridge",
+        "Cartridge"
+       ],
+       [
+        "classics",
+        "Classics"
+       ],
+       [
+        "house",
+        "House band"
+       ],
+       [
+        "before",
+        "As before"
+       ]
+      ],
+      "hint": "Legion: orchestra, choir. Incoming: guitars. Machine: industrial. Cartridge: chip. Classics: Grieg, Wagner. House band: CLIo's.",
+      "id": "lab_music_set"
+     },
+     {
+      "kind": "cycle",
+      "label": "Melody",
+      "var": "music_melody",
+      "choices": [
+       [
+        "auto",
+        "As the level"
+       ],
+       [
+        "none",
+        "None"
+       ],
+       [
+        "low",
+        "Far off"
+       ],
+       [
+        "full",
+        "In front"
+       ]
+      ],
+      "hint": "The lead, the instrument on top. Without it all is darker. As the level: absent at first, nearer as you go.",
+      "id": "lab_music_melody"
+     },
+     {
+      "kind": "cycle",
+      "label": "Listen to",
+      "var": "wave_listen",
+      "choices": [
+       [
+        "console",
+        "The console"
+       ],
+       [
+        "battle",
+        "A wave"
+       ],
+       [
+        "rush",
+        "The last of it"
+       ],
+       [
+        "fly",
+        "The way"
+       ],
+       [
+        "planet",
+        "A planet"
+       ]
+      ],
+      "hint": "Plays it here. A new one takes some seconds the first time it is made; after that it is there at once.",
+      "id": "lab_wave_listen"
      },
      {
       "kind": "head",
@@ -233,6 +371,16 @@
       "effects": [
        {
         "goto": "arcade"
+       }
+      ]
+     },
+     {
+      "id": "lab_long",
+      "label": "ARCADE, long",
+      "hint": "Seven sectors, three planets.",
+      "effects": [
+       {
+        "goto": "arcade_long"
        }
       ]
      }
@@ -352,6 +500,99 @@
        ]
       ],
       "hint": "By orders: it marches by itself; you choose who fires and give orders. By hand (a trial): the arrows move the whole formation, Space fires its nearest gun."
+     },
+     {
+      "kind": "head",
+      "id": "snd",
+      "label": "Soundtrack"
+     },
+     {
+      "kind": "cycle",
+      "label": "Soundtrack",
+      "var": "music_set",
+      "choices": [
+       [
+        "legion",
+        "Legion"
+       ],
+       [
+        "incoming",
+        "Incoming"
+       ],
+       [
+        "machine",
+        "Machine"
+       ],
+       [
+        "cartridge",
+        "Cartridge"
+       ],
+       [
+        "classics",
+        "Classics"
+       ],
+       [
+        "house",
+        "House band"
+       ],
+       [
+        "before",
+        "As before"
+       ]
+      ],
+      "hint": "Legion: orchestra, choir. Incoming: guitars. Machine: industrial. Cartridge: chip. Classics: Grieg, Wagner. House band: CLIo's."
+     },
+     {
+      "kind": "cycle",
+      "label": "Melody",
+      "var": "music_melody",
+      "choices": [
+       [
+        "auto",
+        "As the level"
+       ],
+       [
+        "none",
+        "None"
+       ],
+       [
+        "low",
+        "Far off"
+       ],
+       [
+        "full",
+        "In front"
+       ]
+      ],
+      "hint": "The lead, the instrument on top. Without it all is darker. As the level: absent at first, nearer as you go."
+     },
+     {
+      "kind": "cycle",
+      "label": "Listen to",
+      "var": "wave_listen",
+      "choices": [
+       [
+        "console",
+        "The console"
+       ],
+       [
+        "battle",
+        "A wave"
+       ],
+       [
+        "rush",
+        "The last of it"
+       ],
+       [
+        "fly",
+        "The way"
+       ],
+       [
+        "planet",
+        "A planet"
+       ]
+      ],
+      "hint": "Plays it here. A new one takes some seconds the first time it is made; after that it is there at once."
      }
     ]
    },

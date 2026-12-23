@@ -504,6 +504,7 @@ class Stage:
         self.ending = 0
         self.events = []
         self.note = ("", "text", 0)
+        self.rushed = False                              # the last of it has begun (for the music)
         self.key_dir = self.key_age = self.fire_age = 0
         self.fire_gap = 0
         # the side that sends: a draft first
@@ -658,6 +659,37 @@ class Stage:
         low = self.exposed()
         if low and self.lead not in low:
             self.lead = min(low, key=lambda c: (abs(c - self.lead), c))
+
+    def track(self):
+        """The name of the music that belongs to this moment, or None: ``play``, and ``rush`` from the time few are
+        left or they are low (once begun, it stays); a voyage has ``fly`` and ``planet`` too. The wave's ``music``
+        says which track each is - one name: that one all the time - over the game's (``invaders.music``)."""
+        return self._scored(self.mood())
+
+    def _scored(self, mood, own=None):
+        """The track of a mood, with as much of its melody as the wave wants (``melody``: a word, or one for each
+        mood). ``own``: a part of the wave that may have both to itself."""
+        own = own or {}
+        music = own.get("music") or self.spec.get("music", settings_of(self.data).get("music"))
+        if isinstance(music, dict):
+            music = music.get(mood) or music.get("play")
+        melody = own.get("melody") or self.spec.get("melody", settings_of(self.data).get("melody"))
+        if isinstance(melody, dict):
+            melody = melody.get(mood) or melody.get("play")
+        return {"track": music, "melody": melody} if music and melody else music or None
+
+    def tracks(self):
+        """All the music it can want, the first of it first."""
+        return [t for t in (self._scored(m) for m in ("play", "rush")) if t]
+
+    def mood(self):
+        if not self.rushed and self.phase == "play" and self.total > 3:
+            formed = self.formed()
+            left = sum(1 for u in self.units if u.alive)
+            low = max([u.y for u in formed] or [0])
+            self.rushed = left * 4 <= self.total or (self.side == "hold" and low >= (self.H - 4) * FP) \
+                or (self.side == "send" and (self.plat.lives <= 1 or self.landed >= self.land_need - 1 > 0))
+        return "rush" if self.rushed else "play"
 
     def tell(self, text, role="text", seconds=2.5):
         self.note = (text, role, self.tick + int(seconds * self.rate))
@@ -1762,7 +1794,7 @@ class View:
 
         rise = getattr(st, "rise", 0)                    # how far off the planet still is
         depot = st.phase == "draft" and hasattr(st, "sectors")
-        planet = (not space or st.phase == "arrive") and not depot
+        planet = (not space or st.phase in ("arrive", "leave")) and not depot
         if planet:
             off = rise * sy // FP
             gy = min(ph - 1, y0 + fh) + off
@@ -2159,12 +2191,16 @@ class Runner:
             st.tell("Picture: %s" % style, "info", 1.5)
         st.step(c)
         if self.audio is not None:
+            if st.track():
+                self.audio.music(st.track())             # (nothing happens while it is the one that plays)
             played = set()
             for name in st.events:
                 if name in played or len(played) >= 2:
                     continue
                 played.add(name)
                 own, fallback = st.sound_names.get(name, (name, None))
+                if name == "march" and "march_soft" in self.audio.sounds and self.audio.music_on and st.track():
+                    own = "march_soft"                   # the march keeps its own time: not a second drum under the music
                 try:
                     self.audio.sfx(own, fallback) if fallback else self.audio.sfx(own)
                 except Exception:
@@ -2423,6 +2459,7 @@ class Attract:
         self.stage = self.runner = self.pilot = None
         self.news = []                                   # what was said last: on the top line, over the menu
         self.last = self.now()
+        self.heard = self.hearing()
         self.next()
 
     def next(self):
@@ -2439,6 +2476,12 @@ class Attract:
         st.look(player_view(self.game.world, "hold"))
         self.pilot = Pilot(st, profile_of(self.game.data, self.pilot_name or spec.get("profile") or "ace"))
         self.runner = Runner(st, self.screen, None, self.game.data)
+
+    def hearing(self):
+        """What the menu's options say is to be heard: the soundtrack, which of its tracks (``wave_listen``), and
+        how much of its melody (``music_melody``)."""
+        v = self.game.world.vars
+        return v.get("music_set"), v.get("wave_listen"), v.get("music_melody")
 
     def show_on(self, screen):
         self.screen = screen
@@ -2466,6 +2509,13 @@ class Attract:
         if bricks.player_cover(self.game.world) != self.cover:
             self.n -= 1                                          # another cover: the wave again, with it
             self.next()
+        if self.hearing() != self.heard:                         # another soundtrack, or another track to listen to
+            self.heard = self.hearing()
+            self.game.tune_in()
+            if self.heard[1]:
+                self.game.audio.music(self.heard[1])
+            else:
+                self.game.resume_music()
         scr = self.screen
         if scr is None:
             return self.runner.rows(80, 24)
@@ -2496,6 +2546,7 @@ def play_menu(game, scene, keys=None, clock=None):
     if getattr(game, "wave_menu_open", None) == sid:
         return None                                      # it is open already, under what came back here
     game.wave_menu_open = sid
+    game.world.vars.pop("wave_listen", None)
     listen(game)
     got = screen = behind = None
     try:
@@ -2629,11 +2680,10 @@ def run_wave(game, sid, spec=None):
                  formation=before.get("draft"), lead=player_lead(w), name=sid, cover=bricks.player_cover(w),
                  recruit=player_recruit(w))
     stage.news = news(game)
-    if whole.get("music"):
-        try:
-            game.audio.music(whole["music"])
-        except Exception:
-            pass
+    game.tune_in()
+    if stage.track():
+        game.audio.music(stage.track())
+        game.audio.prepare_music(stage.tracks())         # what it will want later is made ready while it plays
     if framed(game):
         play_frame(stage, term, game.audio, game=game, touch=settings.get("touch"))
     else:
@@ -2831,11 +2881,16 @@ def problems(data):
         out.extend(bricks.problems(where, spec.get("cover"), known_covers))
         if spec.get("voyage") is not None:
             from . import voyage
-            out.extend(voyage.problems(where, spec, legend_of(kinds_of(data, spec)), kinds_of(data, spec)))
+            out.extend(voyage.problems(where, spec, legend_of(kinds_of(data, spec)), kinds_of(data, spec), known_covers,
+                                       set(PROFILES) | set(cfg.get("profiles") or {})))
         for name, v in (spec.get("view_when") or {}).items():
             if name not in MOMENTS:
                 out.append("%s: view_when '%s' is not one of %s" % (where, name, ", ".join(MOMENTS)))
             view_problems(where, v)
+        melody = spec.get("melody")
+        for k, v in (melody if isinstance(melody, dict) else {"play": melody}).items():
+            if k not in ("play", "rush", "fly", "planet") or v not in (None, "full", "low", "none"):
+                out.append("%s: melody is full, low or none, or one of these for each of play, rush, fly, planet" % where)
         if spec.get("lead") is not None and spec["lead"] not in LEADS:
             out.append("%s: lead should be one of %s" % (where, ", ".join(LEADS)))
         if spec.get("direct") is not None and not isinstance(spec["direct"], dict):

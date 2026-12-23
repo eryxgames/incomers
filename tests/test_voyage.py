@@ -365,6 +365,89 @@ class VoyageTests(unittest.TestCase):
         self.assertTrue(s["reached"])
         self.assertEqual((s["sector"], s["sectors"], s["recruit"]), (2, 2, "docking"))
 
+    def test_a_planet_on_the_way_is_left_behind_with_who_landed(self):
+        P = {"name": "HUT", "profile": "sweeper", "cover": "bunkers", "land": 2, "platform": {"lives": 1}, "gift": "s"}
+        for r in voyage.RECRUITS:
+            st = sail(r, sectors=[SECTORS[0], {"planet": P}, SECTORS[1]])
+            for _ in range(5):
+                st.join("grunt")
+            self.clear(st)
+            n = 0
+            while st.phase != "play" and n < 200:
+                st.step(keys(n, "enter"))
+                n += 1
+            self.assertEqual((st.phase, st.name, st.land_need, st.plat.lives, len(st.sectors)), ("play", "HUT", 2, 1, 2), r)
+            self.assertFalse(st.stats()["reached"])
+            before, points = len(st.formed()), st.points
+            for u in st.formed()[-2:]:                                  # two of them land
+                u.alive, u.landed = False, True
+                st.landed += 1
+            st._goal()
+            self.assertEqual((st.phase, st.result), ("leave", None))
+            st.step(keys(n))
+            self.assertEqual(st.pacified, 1)
+            if r in ("depot", "call"):                                  # the gift is a price in cores there
+                self.assertEqual((len(st.formed()), st.points - points), (before, 3))
+            else:
+                self.assertEqual(len(st.formed()), before + 1)
+            while st.phase == "leave":
+                st.step(keys(n))
+            self.assertIn(st.phase, ("draft", "fly"))
+            if st.phase == "draft":
+                st.step(keys(n, "enter"))
+            self.assertEqual((st.phase, st.sector, st.name), ("fly", 1, st.whole_name))
+
+    def test_winning_with_the_last_one_still_leaves_one(self):
+        st = sail("docking", sectors=[SECTORS[0], {"planet": {"platform": {"lives": 1}}}, SECTORS[1]])
+        self.clear(st)
+        n = 0
+        while st.phase != "play":
+            st.step(keys(n))
+            n += 1
+        u = st.formed()[0]
+        u.alive = False                                                 # it went down on the platform, and that was that
+        st._hurt_platform("ram")
+        st._goal()
+        st.step(keys(n))
+        self.assertEqual((st.result, st.phase, len(st.formed())), (None, "leave", 1))
+
+    def test_a_belt_has_a_gap_and_a_swarm_is_five(self):
+        st = sail(sectors=[{"seconds": 10, "rock": 0, "core": 0, "belt": 1, "swarm": 1}])
+        rocks = [e for e in st.course if e[1] == "rock"]
+        free = sorted(set(range(W)) - {e[2] // FP for e in rocks})
+        self.assertEqual((len(rocks), len(free)), (W - voyage.GAP, voyage.GAP))
+        self.assertEqual(free, list(range(free[0], free[0] + voyage.GAP)))
+        self.assertEqual(sum(1 for e in st.course if e[1] == "drone"), 5)
+
+    def test_the_music_follows_it(self):
+        st = sail(sectors=[dict(SECTORS[0], music="own"), SECTORS[1]])
+        st.spec["music"] = {"play": "p", "fly": "f", "planet": "x"}
+        self.assertEqual(st.track(), "own")
+        self.clear(st)
+        st.step(keys(0))
+        self.assertEqual((st.sector, st.track()), (1, "f"))
+        self.clear(st)
+        st.step(keys(1))
+        self.assertEqual((st.phase, st.track()), ("arrive", "x"))
+        w = hold("none", music={"play": "p", "rush": "r"})
+        self.assertEqual(w.track(), "p")
+        for u in w.units[:12]:
+            u.alive = False
+        self.assertEqual(w.track(), "r")
+        self.assertEqual(hold("none", music="one").track(), "one")
+        self.assertIsNone(hold("none").track())
+
+    def test_and_so_does_its_melody(self):
+        w = hold("none", music={"play": "p", "rush": "r"}, melody={"play": "none", "rush": "low"})
+        self.assertEqual(w.tracks(), [{"track": "p", "melody": "none"}, {"track": "r", "melody": "low"}])
+        self.assertEqual(w.track(), w.tracks()[0])
+        self.assertEqual(hold("none", music="one", melody="full").track(), {"track": "one", "melody": "full"})
+        self.assertIsNone(hold("none", melody="full").track())
+        st = sail(sectors=[SECTORS[0], {"planet": {"melody": "low"}}, dict(SECTORS[1], melody="full")])
+        st.spec.update(music={"play": "p", "fly": "f", "planet": "x"}, melody={"fly": "none", "planet": "full"})
+        self.assertEqual([(t["track"], t["melody"]) for t in st.tracks()], [("f", "none"), ("x", "low"), ("f", "full"), ("x", "full")])
+        self.assertEqual(st.track(), st.tracks()[0])
+
     def test_it_is_drawn_in_every_way(self):
         for r in voyage.RECRUITS:
             st = sail(r)
@@ -386,8 +469,10 @@ class VoyageTests(unittest.TestCase):
         waves = {"a": {"side": "hold", "formation": ["g"], "voyage": {"recruit": "luck", "start": "?", "far": 1, "sectors": [
             {"rock": -1, "moon": 2, "strays": "g?", "gates": ["g", "? | g"]}]}},
             "b": {"side": "send", "voyage": {}}}
+        waves["c"] = {"side": "send", "voyage": {"sectors": [{"planet": {"cover": "moat", "moon": 1, "gift": "?", "profile": "nobody"}}]}}
         text = "\n".join(invaders.problems(Data(waves)))
-        for part in ("only a wave that is sent", "recruit should be one of", "nobody sets out", "voyage 'far'", "rock should be",
+        for part in ("cover 'moat' is not one of", "a planet's 'moon'", "a gift no invader has", "pilot 'nobody'", "its last leg is a planet",
+                     "only a wave that is sent", "recruit should be one of", "nobody sets out", "voyage 'far'", "rock should be",
                      "'moon' is not one of", "strays no invader has: ?", "gates come two by two", "gate with characters",
                      "a voyage needs sectors"):
             self.assertIn(part, text)
@@ -398,7 +483,9 @@ class VoyageTests(unittest.TestCase):
         self.assertEqual(set(f["cover"]["options"]), set(bricks.COVERS) | {"none"})
         v = {x["key"]: x for x in f["voyage"]["fields"]}
         self.assertEqual(set(v["recruit"]["options"]), set(voyage.RECRUITS))
-        self.assertLessEqual({x["key"] for x in v["sectors"]["fields"]}, set(voyage.SECTOR))
+        self.assertLessEqual({x["key"] for x in v["sectors"]["fields"]}, set(voyage.SECTOR) | {"planet"})
+        planet = next(x for x in v["sectors"]["fields"] if x["key"] == "planet")
+        self.assertLessEqual({x["key"] for x in planet["fields"]}, set(voyage.PLANET))
 
 
 if __name__ == "__main__":

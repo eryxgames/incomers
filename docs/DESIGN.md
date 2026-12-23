@@ -1,4 +1,4 @@
-# INCOMERS: design notes (prototype 0.4.0)
+# INCOMERS: design notes (prototype 0.5.0)
 
 ## The frame
 
@@ -81,7 +81,7 @@ nerves is for hands to say.
 Worth keeping apart when choosing: a **wall** changes the opening of every wave, **bunkers** and **city** its
 middle, **mending** its rhythm. They would suit different modules rather than one winner for all.
 
-## Arcade (0.4.0, a trial)
+## Arcade (0.4.0, longer in 0.5.0)
 
 A wave may have a `voyage` before it. The wave stays what it is and becomes the last stage: its platform, pilot and
 cover are the planet. In space the player's formation is flown freely, and the rule that made it a formation holds:
@@ -102,19 +102,96 @@ All four fly the same rocks at the same times, made from a seed: a run can be le
 A scripted flier (16 courses, each flown once looking up every 0.15 s and once every 0.4 s; over the planet it
 misses one move in four), 32 runs a way:
 
-| To grow | Reached the planet | With | Beat it |
+| To grow | Won the short run |
+| --- | --- |
+| Depots | 22 of 32 |
+| Call in | 15 |
+| Docking | 19 |
+| Gates | 18 |
+
+Nearly every run reaches the planet; it is the planet that decides. Space is kinder on purpose: a person starts with
+one incomer and one life. The depot costs a core to open, or it wins nearly every time: a formation set out whole just
+before the planet is worth more than a bigger ragged one.
+
+### The long way (0.5.0)
+
+Seven sectors, and three planets among them: an outpost after the second, a relay after the fourth, home at the end.
+The short run is a sprint in which the formation only grows. The long one needs a shape of its own, so it breathes:
+
+| | What is new | What it asks |
+| --- | --- | --- |
+| Low orbit | Nothing | Grow |
+| The belt | Rows of rock with a gap | Get a wide formation through a narrow place, or shoot the place wider |
+| OUTPOST | One slow gun, bunkers | A first landing, hard to lose: two down, and three come along |
+| Slow mines | Mines, drones | Slow down |
+| Picket line | Pickets, a swarm | Cores lie where the pickets fired from |
+| RELAY | The camper, behind a wall | Come down on the side it does not watch |
+| The long dark | Fast and nearly empty, then swarms | Hold together |
+| Second belt | A belt with pickets in it | The two at once |
+| Home fleet | All of it | Arrive with something left |
+| Home | The ace behind a city, eight lives | |
+
+**Landing is no loss on the way.** Over the last planet whoever lands is gone from the formation, as in PACIFY; over
+the earlier ones they come back up, and the planet adds some of its own. So a planet is a reward for a formation that
+is still in order, and the long run can be hard later without starving a player early.
+
+The same scripted flier, over twelve courses twice each: depots 11 won of 24, calling in 18, docking 18, gates 14. A won
+run takes about 4:50 and scores about 5,000.
+
+The course the game has is number 5 (`seed`), chosen from 24: with eight reaction times for each way to grow, depots,
+calling in, docking and gates win 6, 6, 7 and 6 of 8 on it, and nobody is lost before the first planet. (Number 11, the
+first pick, killed three of seven fliers with depots in its first eleven seconds.)
+
+Next, if it is kept: a table of scores, one large thing in a sector, carriers or markers among the strays, and a third
+run with a course of the day (the seed is one number).
+
+## Soundtracks (0.5.0)
+
+Seven, to compare; in the end the game may keep two or three.
+
+| | Made with | Character | Beats a minute: wave, rush, space, planet |
 | --- | --- | --- | --- |
-| Depots | 31 | 9 units | 24 |
-| Call in | 32 | 12 | 12 |
-| Docking | 32 | 14 | 16 |
-| Gates | 32 | 12 | 16 |
+| **Legion** (the main one) | eigenchip: orchestral | Kettledrums, horns, choir | 118, 144, 126, 132 |
+| Incoming | eigenchip: metal march, metal and rock, an orchestra laid over them | Guitars in step, the tune in the trumpet | 126, 156, 138, 144 |
+| Machine | eigenchip: industrial, acid | A floor drum, a sequencer | 118, 140, 134, 142 |
+| Cartridge | eigenchip's battle, on CLIo's plain chip | Square, triangle, noise | 140, 172, 150, 158 |
+| Classics | eigenchip, from tunes out of copyright | Known at once, and a joke | 124, 164, 92, 138 |
+| House band | CLIo's `generate`, on its `rich` instruments | Another tune with another seed | its own |
+| As before | CLIo's `generate`, on the chip | Quiet | its own |
 
-Space is kinder than the planet, on purpose for a first try: a person starts with one incomer and one life. The
-depot costs a core to open, or it wins nearly every time: a formation set out whole just before the planet is worth
-more than a bigger ragged one.
+A soundtrack plays the same tunes in five parts, so the ear knows where it is: *console* slow, *battle*, *rush* (a
+quarter of the wave left, or low, or the platform on its last life, or one short of landing), *fly*, *planet*. A rush
+does not go back to battle in the same wave.
 
-Next, if it is kept: planets one after another with what is left of the formation (and a table of scores), sectors
-with one large thing in them, and carriers or markers among the strays.
+### With the melody, and without
+
+A tune on top says that somebody is winning. Without it the same music is a place: the horns' second line, the choir,
+the drums. So the lead is a thing the game can give and hold back, in three steps: `none`, `low` (42% of it, under the
+horns) and `full`. In Legion the bells, which double the trumpet, go with it.
+
+| | None | Low | Full |
+| --- | --- | --- | --- |
+| Console | always | | |
+| HOLD and PACIFY 1 | all of it | | |
+| HOLD and PACIFY 2 | the wave | its last stretch | |
+| HOLD and PACIFY 3, story set 3 | | | all of it |
+| Arcade, short | the way | | the planet |
+| Arcade, long | to OUTPOST | to RELAY | home |
+
+It changes only where the music changes anyway (a planet, a last stretch), as another version is another piece and starts
+from its beginning. What is left is brought to the loudness of the whole, so that darker is not weaker: in Legion the
+range from 400 to 2000 Hz is 3 to 5 dB lower against what is under it, and no second is emptier than before.
+
+*Classics* keep theirs whatever the level says: without the tune nobody would know them. The player's choice goes over
+everything.
+
+What eigenchip's genres do not have, `soundtrack/make.py` adds: a low boom under the kick, a large snare, a riser and a
+beat of silence before a new part, a crash when it comes. It also sets the parts' loudness by measuring them: the lead
+over the guitars, the drums over both.
+
+All of it is notes for CLIo's synthesiser (22 kHz, one channel), so "epic" is in the writing and the drums, not in the
+sound of a real orchestra. If a recorded or sampled one is wanted later, a sound file can stand in for any part: a
+song's name in `music_sets` may be a file.
 
 ## PACIFY by hand (0.3.0, a trial)
 
@@ -195,7 +272,7 @@ with aimed fire, one in seven for P2 and one in four for P3. Hands on keys will 
 
 ## Not in the prototype
 
-- Bunkers, and a two-part platform (gun and shield).
+- A two-part platform (gun and shield).
 - A turret platform that aims by angle.
 - Progress between modules (unlocks, grades, a table of records), and the simulation leaking in late PACIFY.
 - More of the story than its three sets.

@@ -4,7 +4,7 @@
 #   2. puts the game together with CLIo (tools/build.py: the pinned commit, with waves in it) and
 #      runs the wave engine's tests and the game's,
 #   3. makes a GitHub release with that section as its notes, the game with its engine as a zip
-#      and the web upload,
+#      and the web upload (or adds the two to a release already made by hand for that tag),
 #   4. pushes both to itch.io with butler (if the BUTLER_API_KEY secret is set).
 #
 # itch.io channels: "win-linux-mac" (the game and its engine; pure Python 3.8+, standard library
@@ -32,6 +32,7 @@ permissions:
 env:
   ITCH_PROJECT: eryxgames/incomers
   PYTHON_VERSION: "3.12"
+  WEB_PLAYER: xterm         # the browser version's terminal: xterm (xterm.js), or clio (its own: docs/TERMINAL.md)
 
 jobs:
   release:
@@ -80,15 +81,26 @@ jobs:
         run: python3 tools/build.py --test
       - name: Pack
         run: |
-          python3 tools/build.py --zip "incomers-$VERSION.zip" --web "incomers-$VERSION-html5.zip"
+          python3 tools/build.py --zip "incomers-$VERSION.zip" --web "incomers-$VERSION-html5.zip" --player "$WEB_PLAYER"
           mkdir -p pack && unzip -q "incomers-$VERSION.zip" -d pack
       - name: GitHub release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "incomers-$VERSION.zip" "incomers-$VERSION-html5.zip" \
-            --title "INCOMERS $VERSION" --notes-file notes.md --prerelease="$(case "$VERSION" in 0.*) echo true;; *) echo false;; esac)"
+          pre="$(case "$VERSION" in 0.*) echo true;; *) echo false;; esac)"
+          # A release made by hand on GitHub makes the tag that starts this run, so it can be here before us: it is
+          # filled in then. Its own words stay if it has any; the zips are put in (again, on a second run).
+          if gh release view "$GITHUB_REF_NAME" --json body --jq .body > said.txt 2> /dev/null; then
+            if [ -z "$(tr -d '[:space:]' < said.txt)" ]; then
+              gh release edit "$GITHUB_REF_NAME" --title "INCOMERS $VERSION" --notes-file notes.md --prerelease="$pre"
+            fi
+            gh release upload "$GITHUB_REF_NAME" "incomers-$VERSION.zip" "incomers-$VERSION-html5.zip" --clobber
+            echo "The release was there already: the zips were added to it." >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh release create "$GITHUB_REF_NAME" "incomers-$VERSION.zip" "incomers-$VERSION-html5.zip" \
+              --title "INCOMERS $VERSION" --notes-file notes.md --prerelease="$pre"
+          fi
       - name: Push to itch.io
         if: github.ref_type == 'tag'
         env:

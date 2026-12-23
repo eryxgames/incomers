@@ -6,5 +6,12 @@ Licensed under the Apache License, Version 2.0 (see the LICENSE file).
 INCOMERS runs on CLIo, a command-line game engine
 (https://github.com/eryxgames/CLIo), copyright 2024-2026 Daniel Sandner,
 also under the Apache License, Version 2.0. Releases of this game carry a
-copy of that engine, with engine/invaders.py and the changes of
-patches/clio-waves.patch added to it.
+copy of that engine, with the files of engine/ and the changes of patches/
+added to it.
+
+The songs in games/incomers/music.json and soundtrack/baked/ were arranged with
+eigenchip (https://github.com/eigensoundlab/eigenchip, Apache License, Version
+2.0) from the tunes in soundtrack/tunes/. Three of those are in the public
+domain: "In the Hall of the Mountain King" (Edvard Grieg, 1875), the "Ride of
+the Valkyries" (Richard Wagner, 1870) and the plainchant "Dies irae" (13th
+century).

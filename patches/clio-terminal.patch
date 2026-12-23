@@ -1,8 +1,28 @@
+diff --git a/engine/editor/web/play.html b/engine/editor/web/play.html
+index c463c19..e83e686 100644
+--- a/engine/editor/web/play.html
++++ b/engine/editor/web/play.html
+@@ -49,6 +49,15 @@
+     <div id="choices"></div>
+   </div>
+ </div>
++<script>
++  // Opened from a disk, not from a server, a page may load no modules and fetch no files. A game packed for that has
++  // them all in one plain script at the top of its folder (local.js), which goes on from here.
++  if (location.protocol === "file:") {
++    const s = Object.assign(document.createElement("script"), { src: "../../../local.js" });
++    s.onerror = () => { document.getElementById("say").textContent = "Opened from a disk, a browser may not load what this page needs. Serve the folder instead: python -m http.server, then http://localhost:8000"; };
++    document.head.append(s);
++  }
++</script>
+ <script type="module" src="play.mjs"></script>
+ </body>
+ </html>
 diff --git a/engine/editor/web/play.js b/engine/editor/web/play.js
-index b4f1b02..ab18950 100644
+index b4f1b02..9d94532 100644
 --- a/engine/editor/web/play.js
 +++ b/engine/editor/web/play.js
-@@ -4,7 +4,9 @@
+@@ -4,19 +4,24 @@
  // Playing CLIo in the browser: this module worker runs Python (Pyodide), loads the engine, clio.py and the games
  // into it, and runs clio.py on the page's terminal through engine/web.py. The page (play.mjs) and this worker share
  // memory: the page puts the keys the player types into it, and this worker waits on it (Atomics.wait) - a game can
@@ -12,8 +32,17 @@ index b4f1b02..ab18950 100644
 +// the keys come as messages instead: the same buffer, filled here, and Python waits on a promise.
  
  const PYODIDE_VERSION = "314.0.7";
++const HERE = /^https?:/.test(self.location.protocol) ? self.location.href : null;     // (null: opened from a disk, see local.js)
  const query = new URL(self.location.href).searchParams;
-@@ -16,7 +18,7 @@ const RING = 65536;                                                // the keys'
+ // ?pyodide=/some/path/ takes Pyodide from elsewhere (a local copy, another mirror)
+-const INDEX = new URL(query.get("pyodide") || `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`, self.location.href).href;
+-const ROOT = new URL("../../../", self.location.href).href;       // the repository root, as served
++const CDN = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
++let INDEX = HERE ? new URL(query.get("pyodide") || CDN, HERE).href : CDN;
++const ROOT = HERE ? new URL("../../../", HERE).href : "";         // the repository root, as served
++let local = null;                                                  // the files, by path, where the page brought them
+ const RING = 65536;                                                // the keys' buffer (bytes)
+ 
  let ctl = null;     // Int32Array: [0] bytes the page has written, [1] bytes read here, [2] columns, [3] rows,
                      // [4] how often the terminal changed size (back to the same size too: its rows moved all the same)
  let ring = null;    // Uint8Array: the keys
@@ -22,7 +51,18 @@ index b4f1b02..ab18950 100644
  
  const say = (text) => postMessage({ type: "status", text });
  
-@@ -80,9 +82,83 @@ async function grab(path) {
+@@ -65,6 +70,10 @@ const io = {
+ // One file of the site. A host that is asked for a few hundred files at once says "not now" to some (429, 5xx):
+ // those are asked for again, a little later each time, before the page gives up.
+ async function grab(path) {
++  if (local) {
++    if (!(path in local)) throw new Error(`Could not load ${path} (it is not in local.js)`);
++    return new TextEncoder().encode(local[path]);
++  }
+   for (let turn = 0; ; turn++) {
+     let res = null;
+     try {
+@@ -80,14 +89,93 @@ async function grab(path) {
    }
  }
  
@@ -98,7 +138,11 @@ index b4f1b02..ab18950 100644
 +clio_page = _Page(clio_page, clio_slow)
 +`;
 +
-+async function start({ shared, size, argv, kept, game }) {
++async function start({ shared, size, argv, kept, game, local: brought }) {
++  if (brought) {
++    local = brought.files;
++    INDEX = brought.pyodide || CDN;
++  }
 +  if (shared) {
 +    ctl = new Int32Array(shared, 0, 8);
 +    ring = new Uint8Array(shared, 32, RING);
@@ -109,7 +153,26 @@ index b4f1b02..ab18950 100644
    say("Fetching Python…");
    const { loadPyodide } = await import(INDEX + "pyodide.mjs");
    const pyodide = await loadPyodide({ indexURL: INDEX });
-@@ -112,11 +188,13 @@ async function start({ shared, argv, kept, game }) {
+   say("Loading CLIo and its games…");
+-  const manifest = await (await fetch(new URL("manifest.json", self.location.href), { cache: "no-cache" })).json();
++  const manifest = local ? JSON.parse(local["engine/editor/web/manifest.json"])
++    : await (await fetch(new URL("manifest.json", HERE), { cache: "no-cache" })).json();
+   // a game from the editor needs only the engine's own files, not the games that come with CLIo
+   const paths = manifest.engine.concat(game ? manifest.play.filter((p) => !p.startsWith("games/")) : manifest.play);
+   const files = await Promise.all(paths.map(grab));
+@@ -96,6 +184,11 @@ async function start({ shared, argv, kept, game }) {
+     pyodide.FS.mkdirTree(to.slice(0, to.lastIndexOf("/")));
+     pyodide.FS.writeFile(to, files[i]);
+   });
++  for (const path of game ? [] : manifest.later || []) {           // large files of a game the page fetches when they are
++    const to = "/app/" + path;                                     // wanted (its music): here only their names
++    pyodide.FS.mkdirTree(to.slice(0, to.lastIndexOf("/")));
++    pyodide.FS.writeFile(to, new Uint8Array(0));
++  }
+   for (const [path, data] of game ? game.files : []) {             // the game the editor handed over, as saved there
+     const parts = String(path).split("/").filter((p) => p && p !== "." && p !== "..");
+     if (!parts.length) continue;
+@@ -112,11 +205,13 @@ async function start({ shared, argv, kept, game }) {
    say("");
    postMessage({ type: "started" });
    pyodide.globals.set("ARGV", argv || []);
@@ -124,7 +187,7 @@ index b4f1b02..ab18950 100644
  from engine import web
  web.run(clio_page, list(ARGV))
  `);
-@@ -124,6 +202,7 @@ web.run(clio_page, list(ARGV))
+@@ -124,6 +219,7 @@ web.run(clio_page, list(ARGV))
  }
  
  self.onmessage = async (event) => {
@@ -133,10 +196,10 @@ index b4f1b02..ab18950 100644
    try {
      await start(event.data);
 diff --git a/engine/editor/web/play.mjs b/engine/editor/web/play.mjs
-index 7165b61..0a499bd 100644
+index 7165b61..fd0fe7b 100644
 --- a/engine/editor/web/play.mjs
 +++ b/engine/editor/web/play.mjs
-@@ -9,13 +9,19 @@
+@@ -9,13 +9,20 @@
  //   play.html?demo               the tech demo
  //   play.html?edited=ID          the game the editor hands over (its Play button), as last saved
  //   ?pyodide=URL ?npm=URL        Python and xterm.js from elsewhere than jsDelivr (a local copy, another mirror)
@@ -151,12 +214,13 @@ index 7165b61..0a499bd 100644
  const FIT = NPM + "@xterm/addon-fit@0.11.0/lib/addon-fit.mjs";
  const WEBGL = NPM + "@xterm/addon-webgl@0.19.0/lib/addon-webgl.mjs";
 +const OWN = query.get("term") === "clio";
++const LOCAL = self.CLIO_LOCAL || null;                       // opened from a disk: the files are here already (local.js)
  const RING = 65536;
 +const SUSPENDS = typeof WebAssembly === "object" && typeof WebAssembly.Suspending === "function";     // JSPI
  const GAMES = { rootless: "RØØTLESS", ironlid: "IRONLID", erebus: "Erebus: Last Watch", depths: "The Hollow", derelict: "Derelict" };
  const $ = (id) => document.getElementById(id);
  const EMBEDDED = (() => { try { return window.top !== window.self; } catch (err) { return true; } })();
-@@ -46,7 +52,13 @@ function argv(touch) {
+@@ -46,9 +53,15 @@ function argv(touch) {
  }
  
  // ---------------------------------------------------------------- shared memory: needs cross-origin isolation
@@ -168,9 +232,12 @@ index 7165b61..0a499bd 100644
 +    return true;
 +  }
    if (self.crossOriginIsolated) return true;
-   if (!EMBEDDED && "serviceWorker" in navigator && !sessionStorage.getItem("clio-coi-tried")) {
+-  if (!EMBEDDED && "serviceWorker" in navigator && !sessionStorage.getItem("clio-coi-tried")) {
++  if (!EMBEDDED && !LOCAL && "serviceWorker" in navigator && !sessionStorage.getItem("clio-coi-tried")) {
      // a static site (GitHub Pages) cannot send the headers: a service worker of ours adds them, then a reload
-@@ -58,6 +70,10 @@ async function isolate() {
+     sessionStorage.setItem("clio-coi-tried", "1");
+     try {
+@@ -58,6 +71,14 @@ async function isolate() {
        return false;
      } catch (err) { /* fall through */ }
    }
@@ -178,10 +245,58 @@ index 7165b61..0a499bd 100644
 +    shares = false;
 +    return true;
 +  }
++  if (LOCAL) {
++    cover("Opened from a disk, the game needs a newer browser (Chrome or Edge 137, Firefox 153, Safari 27). In this one, serve the folder: python -m http.server, then http://localhost:8000");
++    return false;
++  }
    const here = location.href;
    if (EDITED && EMBEDDED) {                                  // a new tab would not see the game the editor handed over
      cover("This frame does not let a game and its keys share memory. Open the editor in a tab of its own, open your game there and press Play.",
-@@ -184,27 +200,10 @@ function unmute() {                                         // the first key or
+@@ -132,6 +153,8 @@ async function forget(path) {
+ 
+ // ---------------------------------------------------------------- sound
+ const sound = { ctx: null, buffers: new Map(), raw: new Map(), loop: null, queue: [] };
++// A sound that came without its bytes lies beside the game (music, baked: manifest.later): fetched when it is wanted.
++const besides = (path) => new URL("../../.." + path.replace(/^\/app\//, "/"), location.href).href;
+ function audio() {
+   if (!sound.ctx) {
+     try { sound.ctx = new AudioContext(); } catch (err) { return null; }
+@@ -142,13 +165,15 @@ function audio() {
+ async function buffer(path) {
+   if (sound.buffers.has(path)) return sound.buffers.get(path);
+   const data = sound.raw.get(path);
+-  if (!data || !audio()) return null;
+-  const got = sound.ctx.decodeAudioData(data.slice().buffer);
++  if (!audio() || (!data && !path.startsWith("/app/"))) return null;
++  const got = data ? sound.ctx.decodeAudioData(data.slice().buffer)
++    : fetch(besides(path)).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))).then((b) => sound.ctx.decodeAudioData(b));
++  got.catch(() => sound.buffers.delete(path));               // (asked for again, it is tried again)
+   sound.buffers.set(path, got);
+   return got;
+ }
+ async function play({ what, path, data, volume }) {
+-  if (data) sound.raw.set(path, data);
++  if (data && data.length) sound.raw.set(path, data);
+   if (what === "stop") {
+     if (sound.loop) { try { sound.loop.stop(); } catch (err) { /* stopped */ } sound.loop = null; }
+     sound.wanted = null;
+@@ -160,7 +185,14 @@ async function play({ what, path, data, volume }) {
+     if (what === "loop") sound.pending = { what, path, volume };
+     return;
+   }
+-  const buf = await buffer(path);
++  if (LOCAL && what === "loop" && !sound.raw.has(path)) {    // from a disk nothing is fetched, but it can be played
++    if (sound.loop) { try { sound.loop.stop(); } catch (err) { /* stopped */ } }
++    const el = Object.assign(new Audio(besides(path)), { loop: true, volume: Math.max(0, Math.min(1, volume)) });
++    sound.loop = { stop: () => el.pause() };
++    el.play().catch(() => {});
++    return;
++  }
++  const buf = await buffer(path).catch(() => null);
+   if (!buf || (what === "loop" && sound.wanted !== path)) return;
+   const src = ctx.createBufferSource();
+   const gain = ctx.createGain();
+@@ -184,27 +216,10 @@ function unmute() {                                         // the first key or
  }
  
  // ---------------------------------------------------------------- the terminal and the game
@@ -210,14 +325,14 @@ index 7165b61..0a499bd 100644
    const term = new Terminal({
      fontFamily: '"DejaVu Sans Mono", "Cascadia Mono", "Cascadia Code", Consolas, Menlo, "Liberation Mono", monospace',
      fontSize: size, lineHeight: 1, letterSpacing: 0, cursorBlink: false, scrollback: 0, convertEol: true,    // a newline returns to the left, as a terminal does
-@@ -222,6 +221,73 @@ async function main() {
+@@ -222,6 +237,73 @@ async function main() {
      } catch (err) { /* the DOM renderer draws them with the font */ }
    }
    fit.fit();
 +  return { term, fit };
 +}
 +async function own(size) {                                   // CLIo's: one small file of this folder, nothing fetched elsewhere
-+  const { ClioTerminal } = await import("./term.mjs");
++  const { ClioTerminal } = await import(LOCAL ? LOCAL.term : "./term.mjs");
 +  const term = new ClioTerminal({
 +    fontSize: size, crt: query.has("crt") && query.get("crt") !== "0", dots: query.get("dots") === "solid" ? "solid" : "round",
 +    painter: query.get("renderer") === "plain" ? "plain" : "auto",
@@ -284,7 +399,7 @@ index 7165b61..0a499bd 100644
    // On a touch screen the terminal's input field keeps no focus unless "abc" asked for the keyboard (or a real
    // keyboard is used): a phone opens its keyboard whenever that field has the focus, whatever inputmode says, and
    // xterm takes the focus on every touch. Keys come from the buttons and taps on the picture as mouse reports.
-@@ -236,17 +302,10 @@ async function main() {
+@@ -236,17 +318,10 @@ async function main() {
    }
    const focus = () => { if (typing || keyboard) term.focus(); };
    focus();
@@ -305,7 +420,7 @@ index 7165b61..0a499bd 100644
    sizeTo();
    term.onResize(() => {
      sizeTo();
-@@ -256,12 +315,7 @@ async function main() {
+@@ -256,12 +331,7 @@ async function main() {
    const encode = new TextEncoder();
    const send = (text) => {
      unmute();
@@ -319,7 +434,7 @@ index 7165b61..0a499bd 100644
    };
    term.onData(send);
    term.onTitleChange((title) => { document.title = title || (edited ? edited.title + " - CLIo" : "CLIo"); });
-@@ -270,22 +324,28 @@ async function main() {
+@@ -270,22 +340,28 @@ async function main() {
    // a key at a time once the game has taken the last one. A click without a touch (assistive tools) counts too.
    const QUIET = /^(\x1b\[[ABCD]|[ ,.\]])$/;
    const ARROW = /^\x1b\[[ABCD]$/;
@@ -353,7 +468,7 @@ index 7165b61..0a499bd 100644
    }
    $("type").addEventListener("click", () => {                // the phone's keyboard, for typing a command
      if (!touch || !area) return term.focus();
-@@ -303,7 +363,7 @@ async function main() {
+@@ -303,7 +379,7 @@ async function main() {
      const box = $("screen");
      let from = null;
      const cell = (t) => {
@@ -362,7 +477,15 @@ index 7165b61..0a499bd 100644
        const c = Math.floor((t.clientX - r.left) / (r.width / term.cols)) + 1;
        const w = Math.floor((t.clientY - r.top) / (r.height / term.rows)) + 1;
        return [Math.max(1, Math.min(term.cols, c)), Math.max(1, Math.min(term.rows, w))];
-@@ -328,6 +388,7 @@ async function main() {
+@@ -321,13 +397,14 @@ async function main() {
+   }
+ 
+   cover("Fetching Python… (about 10 MB the first time; the browser keeps it after)");
+-  const worker = new Worker("play.js" + location.search, { type: "module" });
++  const worker = LOCAL ? new Worker(LOCAL.worker, { type: "module" }) : new Worker("play.js" + location.search, { type: "module" });
+   worker.onmessage = (event) => {
+     const m = event.data;
+     if (m.type === "out") term.write(m.text);
      else if (m.type === "status") { if (m.text) cover(m.text); }
      else if (m.type === "started") { $("cover").hidden = true; focus(); }
      else if (m.type === "sound") play(m);
@@ -370,13 +493,32 @@ index 7165b61..0a499bd 100644
      else if (m.type === "saved") keep(m.path, m.data);
      else if (m.type === "removed") forget(m.path);
      else if (m.type === "ended") {
-@@ -340,7 +401,8 @@ async function main() {
+@@ -340,7 +417,13 @@ async function main() {
    };
    worker.onerror = (e) => cover("CLIo could not start here.", [["Try again", () => location.reload()]], e.message || "");
    const game = edited ? { dir: EDITED_DIR, files: edited.files } : null;
 -  worker.postMessage({ cmd: "start", shared, argv: argv(touch), kept: await keptFiles(), game });
-+  worker.postMessage({ cmd: "start", shared: link.shared, size: link.now, argv: argv(touch), kept: await keptFiles(), game });
++  worker.postMessage({ cmd: "start", shared: link.shared, size: link.now, argv: argv(touch), kept: await keptFiles(), game,
++    local: LOCAL && { files: LOCAL.files, pyodide: query.get("pyodide") } });
 +  if (link.to) link.to(worker);                              // (a key pressed before this one is not the game's yet)
  }
  
- main().catch((err) => cover("CLIo could not start here.", [["Try again", () => location.reload()]], String(err && err.stack || err)));
+-main().catch((err) => cover("CLIo could not start here.", [["Try again", () => location.reload()]], String(err && err.stack || err)));
++// Opened from a disk, some browsers (Firefox) load this file by its name all the same: it is local.js that starts the
++// game there, with the files, and a second one beside it would be a second game.
++if (LOCAL || location.protocol !== "file:") {
++  main().catch((err) => cover("CLIo could not start here.", [["Try again", () => location.reload()]], String(err && err.stack || err)));
++}
+diff --git a/engine/web.py b/engine/web.py
+index 9b66d98..d4343ed 100644
+--- a/engine/web.py
++++ b/engine/web.py
+@@ -226,7 +226,7 @@ class WebBackend:
+         return data
+ 
+     def can_play(self, path):
+-        return str(path).lower().endswith(".wav")
++        return str(path).lower().endswith((".wav", ".ogg", ".mp3"))
+ 
+     def play(self, path, volume=1.0):
+         self.io.sound("play", path, self._data(path), float(volume))

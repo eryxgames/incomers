@@ -3,6 +3,32 @@
 Notable changes to INCOMERS. A tag `vX.Y.Z` with a section here is released by
 `.github/workflows/release.yml` (GitHub, and itch.io).
 
+## 0.5.0 - 2026-12-23
+
+A longer way through space, and music to go there with.
+
+- **ARCADE: The long way.** Seven sectors and three planets, about five minutes, beside the short run, which stays as
+  it was. On the way: belts of rock with a gap in them, swarms, a home fleet; an outpost with one sleepy gun, and a
+  relay station behind a wall. Whoever lands on a planet comes back up when it is pacified, and somebody from there
+  comes along. All four ways to grow work in it (*Test lab -> Arcade: to grow*). Arcade has its own place in the
+  console now.
+- **Soundtracks**, seven of them (*Options -> Soundtrack*, and *Listen to* plays a part in the menu): Legion (an
+  orchestra with a choir; the game's own), Incoming (guitars and an orchestra), Machine (industrial, acid), Cartridge
+  (the plain chip), Classics (Grieg, Wagner, Dies irae), the House band (CLIo's composer) and As before. The music
+  follows the game: a wave, its last stretch, the way through space, a planet. Written with eigenchip from the tunes in
+  `soundtrack/tunes/`, played by CLIo's synthesiser. Under music the formation's march is quieter.
+- **The melody comes nearer as you go.** Every song has three versions: without its lead, which is darker; with it far
+  off; with it in front. The first modules and the first leg of the long way are without, the last ones have it.
+  *Options -> Melody* sets one of them for everything.
+- **The browser version opens from a disk**: a double click on `index.html`, in a browser of 2025 or newer (Chrome or
+  Edge 137) or late 2026 (Firefox 153, Safari 27). It fetches a song when it is wanted, not all of them at the start.
+- The last incomer over a planet keeps to its orders. It used to go rogue there and end the run by itself.
+- A run won with nobody left alive no longer stops the game with an error.
+- The release workflow fills in a GitHub release that was made by hand, instead of failing on it: it adds the zips, and
+  writes the notes only where there are none.
+- In the engine: a planet may stand anywhere among a voyage's sectors; `music_sets` in a game's `game.json`,
+  and `melody` in a wave; songs are rendered beside the game, so a first play no longer holds a frame up (`patches/clio-music.patch`).
+
 ## 0.4.0 - 2026-12-22
 
 Two ideas on trial, in variants to compare, and a terminal of its own for the browser. The console has a

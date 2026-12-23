@@ -30,6 +30,10 @@
  "h2": {
   "name": "HOLD 2: Cover",
   "side": "hold",
+  "melody": {
+   "play": "none",
+   "rush": "low"
+  },
   "field": [
    11,
    10
@@ -56,6 +60,9 @@
  "h3": {
   "name": "HOLD 3: On rails",
   "side": "hold",
+  "melody": {
+   "play": "full"
+  },
   "field": [
    11,
    10
@@ -128,6 +135,10 @@
  "p2": {
   "name": "PACIFY 2: Sniper",
   "side": "send",
+  "melody": {
+   "play": "none",
+   "rush": "low"
+  },
   "field": [
    11,
    10
@@ -169,6 +180,9 @@
  "p3": {
   "name": "PACIFY 3: Camper",
   "side": "send",
+  "melody": {
+   "play": "full"
+  },
   "field": [
    11,
    10
@@ -216,6 +230,10 @@
  "arcade": {
   "name": "ARCADE: One incomer",
   "side": "send",
+  "melody": {
+   "fly": "none",
+   "planet": "full"
+  },
   "field": [
    11,
    10
@@ -294,6 +312,225 @@
       "ggggg | bgg",
       "sgg | ggggg"
      ]
+    }
+   ],
+   "things": {
+    "rock": {
+     "sprite": "sp_rock"
+    },
+    "mine": {
+     "sprite": "sp_mine"
+    },
+    "picket": {
+     "sprite": "sp_picket",
+     "worth": 1
+    },
+    "drone": {
+     "sprite": "sp_drone",
+     "worth": 0
+    },
+    "core": {
+     "sprite": "sp_core"
+    }
+   },
+   "toll": 1
+  }
+ },
+ "arcade_long": {
+  "name": "ARCADE: The long way",
+  "side": "send",
+  "melody": {
+   "fly": "none",
+   "planet": "full"
+  },
+  "field": [
+   11,
+   10
+  ],
+  "land": 3,
+  "roster": [
+   "grunt",
+   "shield",
+   "bomber",
+   "diver"
+  ],
+  "profile": "ace",
+  "cover": "city",
+  "view": {
+   "flip": true
+  },
+  "intro": [
+   "One incomer, and a longer way round.",
+   "Seven sectors. Three planets. Those who land come back up; those who live there may come along.",
+   "There is no hurry. They're just incoming."
+  ],
+  "platform": {
+   "kind": "ship",
+   "sprite": "platform_ship",
+   "lives": 8,
+   "every": 0.4
+  },
+  "rules": {
+   "advance": 0.05
+  },
+  "voyage": {
+   "recruit": "depot",
+   "start": "g",
+   "seed": 5,
+   "arrive": "Home. Theirs, for the moment.",
+   "sectors": [
+    {
+     "name": "Low orbit",
+     "say": "SECTOR 1: Low orbit. Mind the rocks.",
+     "seconds": 22,
+     "speed": 2.5,
+     "rock": 10,
+     "core": 6,
+     "strays": "gggggg",
+     "gates": [
+      "ggg | s",
+      "gggg | b"
+     ]
+    },
+    {
+     "name": "The belt",
+     "say": "SECTOR 2: The belt. Find the gap, or make one.",
+     "seconds": 26,
+     "speed": 2.6,
+     "rock": 8,
+     "belt": 2,
+     "core": 5,
+     "picket": 1,
+     "strays": "gggsgg",
+     "gates": [
+      "ggg | sg",
+      "gggg | gb"
+     ]
+    },
+    {
+     "planet": {
+      "name": "OUTPOST",
+      "melody": "none",
+      "say": "An outpost. One gun, not very awake.",
+      "profile": {
+       "name": "Sleeper",
+       "aim": "sweep",
+       "dodge": 0,
+       "think": 6
+      },
+      "cover": "bunkers",
+      "land": 2,
+      "platform": {
+       "lives": 2,
+       "speed": 3.5,
+       "every": 0.75
+      },
+      "gift": "ggg",
+      "won": "The outpost is pacified. Three of them come along."
+     }
+    },
+    {
+     "name": "Slow mines",
+     "melody": "low",
+     "say": "SECTOR 3: Mines. Nobody remembers whose.",
+     "seconds": 26,
+     "speed": 2.7,
+     "rock": 6,
+     "mine": 9,
+     "drone": 2,
+     "core": 4,
+     "strays": "ggdgg",
+     "gates": [
+      "ggg | dg",
+      "s | ggg"
+     ]
+    },
+    {
+     "name": "Picket line",
+     "melody": "low",
+     "say": "SECTOR 4: Their pickets. They know you are coming.",
+     "seconds": 28,
+     "speed": 2.8,
+     "rock": 7,
+     "picket": 5,
+     "swarm": 1,
+     "core": 3,
+     "strays": "gsggg",
+     "gates": [
+      "ggg | b",
+      "gg | ss"
+     ]
+    },
+    {
+     "planet": {
+      "name": "RELAY",
+      "melody": "low",
+      "say": "A relay station. It holds one side, behind a wall.",
+      "profile": "camper",
+      "cover": "wall",
+      "land": 2,
+      "platform": {
+       "lives": 3
+      },
+      "gift": "gs",
+      "won": "The relay is silent. Two more come along."
+     }
+    },
+    {
+     "name": "The long dark",
+     "melody": "full",
+     "say": "SECTOR 5: Nothing here. That is what the briefing says.",
+     "seconds": 28,
+     "speed": 3.2,
+     "rock": 5,
+     "drone": 3,
+     "swarm": 2,
+     "core": 4,
+     "strays": "gbggs",
+     "gates": [
+      "ggg | gb",
+      "gg | d"
+     ]
+    },
+    {
+     "name": "Second belt",
+     "melody": "full",
+     "say": "SECTOR 6: Another belt, and they are in it.",
+     "seconds": 28,
+     "speed": 2.9,
+     "rock": 6,
+     "belt": 3,
+     "mine": 3,
+     "picket": 3,
+     "core": 3,
+     "strays": "ggsgg",
+     "gates": [
+      "ggg | s",
+      "gg | b"
+     ]
+    },
+    {
+     "name": "Home fleet",
+     "melody": "full",
+     "say": "SECTOR 7: The home fleet. All of it.",
+     "seconds": 34,
+     "speed": 3.0,
+     "rock": 6,
+     "mine": 3,
+     "picket": 7,
+     "drone": 4,
+     "swarm": 2,
+     "core": 2,
+     "strays": "gsggbg",
+     "gates": [
+      "gggg | gb",
+      "sg | ggg"
+     ],
+     "things": {
+      "picket": {
+       "fire": 1.5
+      }
+     }
     }
    ],
    "things": {

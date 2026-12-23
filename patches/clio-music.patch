@@ -1,0 +1,260 @@
+diff --git a/engine/audio/__init__.py b/engine/audio/__init__.py
+index b55199a..1159639 100644
+--- a/engine/audio/__init__.py
++++ b/engine/audio/__init__.py
+@@ -17,9 +17,13 @@ from __future__ import annotations
+ import hashlib
+ import json
+ import os
++import subprocess
++import sys
+ import tempfile
+ import threading
+ import time
++import wave
++from array import array
+ 
+ from . import ballistic, synth
+ from .backends import INSTALL_HINTS, NullBackend, detect, platform_name
+@@ -27,6 +31,7 @@ from .compose import MOODS, SOUNDS, compose
+ from .sfx import SFX, voice_blip
+ 
+ SYNTH_VERSION = "4"
++RAW = 0.5                               # the level a song is kept at, before a volume is laid over it: half, so none is cut
+ AUDIO_EXTS = (".wav", ".mp3", ".ogg", ".oga", ".flac", ".m4a", ".aac", ".opus", ".aiff", ".wma")
+ 
+ 
+@@ -52,6 +57,34 @@ def default_cache_dir(env=None):
+         return path
+ 
+ 
++MELODY = ("full", "low", "none")          # how much of a song's melody is heard
++
++
++def with_melody(song, how):
++    """``song`` with its melody as written (``full``), far off (``low``) or not there (``none``), for a darker sound.
++    What the melody is, the song may say itself: ``"melody": {"none": {"lead": 0, "bells": 0, "volume": 1.2}}``, by how
++    much each of its tracks is louder or softer then (0: left out), and the song as a whole. Else it is ``lead``."""
++    if not isinstance(song, dict) or (how not in MELODY[1:] and "melody" not in song):
++        return song
++    out = {k: v for k, v in song.items() if k != "melody"}
++    if how not in MELODY[1:]:
++        return out
++    own = song.get("melody") if isinstance(song.get("melody"), dict) else {}
++    mix = dict(own[how]) if isinstance(own.get(how), dict) else {"lead": 0.3 if how == "low" else 0}
++    whole = mix.pop("volume", 1)
++    gone = {k for k, v in mix.items() if not v}
++    out["volume"] = round(float(song.get("volume", 0.7)) * float(whole), 4)
++    out["instruments"] = {k: dict(i, volume=round(float(i.get("volume", 0.6)) * float(mix[k]), 5)) if k in mix else i
++                          for k, i in (song.get("instruments") or {}).items() if k not in gone}
++    out["patterns"] = {}
++    for name, tracks in (song.get("patterns") or {}).items():
++        kept = {k: v for k, v in tracks.items() if k not in gone}
++        if len(kept) < len(tracks) and "_length" not in tracks:      # it may have been the longest: the bars stay
++            kept["_length"] = max([synth.parse_track(v)[1] for k, v in tracks.items() if not k.startswith("_")] or [0])
++        out["patterns"][name] = kept
++    return out
++
++
+ class Audio:
+     def __init__(self, game_dir=None, songs=None, sounds=None, enabled=True, backend=None,
+                  cache_dir=None, env=None, sound_sets=None):
+@@ -74,6 +107,11 @@ class Audio:
+         self._cache_dir = cache_dir
+         self._mem = {}                  # cache key -> path
+         self._lock = threading.Lock()
++        self._making = {}               # songs being made just now: path -> an event, set when it is done
++        self._preparing = None
++        self.music_names = {}           # what the chosen soundtrack plays for a name: name -> track (Game.tune_in)
++        self.melody = None              # how much of the melody is heard where a track does not say (MELODY), and
++        self.melody_always = None       # what is heard whatever it says: the player's choice, or the soundtrack's
+         self._token = 0
+         self.wanted = None              # the track the game asked for (canonical key)
+         self._wanted_track = None
+@@ -128,6 +166,86 @@ class Audio:
+         self._mem[key] = path
+         return path
+ 
++    def _music_file(self, song, spec, volume):
++        """A song as a sound file at ``volume``. Making one takes seconds, so it is made once, at one level
++        (``RAW``), by a Python of its own where that is possible - the game keeps its time - and kept; a volume is
++        laid over it, which takes no time. ``spec`` is what it is known by. None if it has no notes."""
++        blob = json.dumps([SYNTH_VERSION, synth.RATE, "raw", spec], sort_keys=True, default=str)
++        path = os.path.join(self.cache_dir, "music-%s.wav" % hashlib.sha1(blob.encode("utf-8")).hexdigest()[:20])
++        while not (os.path.isfile(path) and os.path.getsize(path) >= 64):
++            with self._lock:
++                busy = self._making.get(path)
++                if busy is None:
++                    self._making[path] = threading.Event()
++            if busy is not None:                          # somebody is at it already
++                busy.wait(120)
++                if not os.path.isfile(path):
++                    return None
++                continue
++            try:
++                if not self._made_apart(song, path):
++                    samples = synth.render_song(song)
++                    if not samples:
++                        return None
++                    tmp = "%s.%d.tmp" % (path, threading.get_ident())
++                    synth.write_wav(tmp, samples, gain=RAW)
++                    os.replace(tmp, path)
++            finally:
++                self._making.pop(path).set()
++
++        def scaled():
++            with wave.open(path) as w:
++                data = array("h", w.readframes(w.getnframes()))
++            if sys.byteorder == "big":
++                data.byteswap()
++            k = 1.0 / (32767.0 * RAW)
++            return [v * k for v in data]
++        return self._cached("music", ["of", os.path.basename(path)], volume, scaled)
++
++    def _made_apart(self, song, path):
++        """Have another Python make the file. False where there is none to ask (a web page, a test, no way to
++        start one), or it did not work out: it is made here then."""
++        if sys.platform == "emscripten" or not sys.executable or getattr(self.backend, "record", False) \
++                or (os.environ if self.env is None else self.env).get("CLIO_RENDER") == "here":
++            return False
++        try:
++            more = {"creationflags": 0x08000000 | 0x00004000} if os.name == "nt" else {}      # no window; below normal
++            done = subprocess.run([sys.executable, os.path.abspath(synth.__file__), path, str(RAW)],
++                                  input=json.dumps(song).encode("utf-8"), stdout=subprocess.DEVNULL,
++                                  stderr=subprocess.DEVNULL, timeout=300, **more)
++        except (OSError, ValueError, subprocess.SubprocessError):
++            return False
++        return done.returncode == 0 and os.path.isfile(path)
++
++    def prepare_music(self, tracks):
++        """Make these tracks ready in the background, one after another, so that they start at once when asked for."""
++        if not (self.enabled and self.music_on and self.available) or getattr(self.backend, "record", False) \
++                or sys.platform == "emscripten":
++            return
++        with self._lock:
++            self._preparing = token = object()             # a newer list takes the place of this one
++
++        def work():
++            for track in tracks:
++                if self._preparing is not token:
++                    return
++                try:
++                    got = self.resolve_track(track)
++                    if got and got[1] in ("song", "gen"):
++                        song = self._song_of(got)
++                        self._music_file(song, song if got[1] == "song" else got[2], self.music_volume)
++                except Exception as e:
++                    self.last_error = "%s: %s" % (e.__class__.__name__, e)
++        threading.Thread(target=work, name="clio-prepare", daemon=True).start()
++
++    @staticmethod
++    def _song_of(resolved):
++        _key, kind, payload = resolved
++        if kind != "gen":
++            return payload
++        return with_melody(compose(payload["seed"], payload["mood"], payload.get("bars", 16), sound=payload.get("sound", "chip"),
++                                   form=payload.get("form")), payload.get("melody"))
++
+     def _file(self, name):
+         """Resolve a game-relative audio file name to an existing path."""
+         if not isinstance(name, str) or not name.lower().endswith(AUDIO_EXTS):
+@@ -298,9 +416,26 @@ class Audio:
+     # music
+     # ------------------------------------------------------------------ #
+     def resolve_track(self, track):
+-        """Normalise a track reference to ``(key, kind, payload)`` (one already so, as :meth:`now` gives, stays)."""
++        """Normalise a track reference to ``(key, kind, payload)`` (one already so, as :meth:`now` gives, stays).
++        ``{"track": name, "melody": "none"}`` is a track with so much of its melody (``MELODY``)."""
+         if isinstance(track, tuple) and len(track) == 3:
+             return track
++        asked = None
++        if isinstance(track, dict) and "track" in track:
++            track, asked = track["track"], track.get("melody")
++        if not track:
++            return None
++        how = next((h for h in (self.melody_always, asked, self.melody) if h in MELODY), "full")
++        got = self._resolve(track, how)
++        if not got or got[1] == "file":
++            return got
++        key, kind, payload = got
++        if kind == "gen":
++            return got if how == "full" else (key + "~" + how, kind, dict(payload, melody=how))
++        return (key if how == "full" else key + "~" + how, kind, with_melody(payload, how))
++
++    def _resolve(self, track, how):
++        """The same without its melody seen to: only a sound file is chosen by it, where there is one for each."""
+         if not track or track in ("off", "none", "silence"):
+             return None
+         if isinstance(track, dict):
+@@ -311,16 +446,20 @@ class Audio:
+             if "patterns" in track:
+                 return ("song:" + hashlib.sha1(json.dumps(track, sort_keys=True).encode()).hexdigest()[:12],
+                         "song", track)
+-            if "file" in track:
+-                return self.resolve_track(track["file"])
++            if "file" in track:                           # (a file cannot be mixed: it may have others beside it)
++                return self._resolve(track.get(how) or track["file"], how)
+             return None
+         name = str(track)
++        if name in self.music_names:                      # a name that the chosen soundtrack has its own piece for
++            to = self.music_names[name]
++            if to != name:
++                return self._resolve(to, how)
+         if name in self.songs:
+             song = self.songs[name]
+             if isinstance(song, str):
+-                return self.resolve_track(song)
++                return self._resolve(song, how)
+             if isinstance(song, dict) and "generate" in song:
+-                return self.resolve_track(song)
++                return self._resolve(song, how)
+             return ("song:" + name, "song", song)
+         f = self._file(name)
+         if f:
+@@ -419,11 +558,8 @@ class Audio:
+                 if kind == "file":
+                     path, vol = payload, self.music_volume
+                 else:
+-                    song = compose(payload["seed"], payload["mood"], payload.get("bars", 16),
+-                                   sound=payload.get("sound", "chip"), form=payload.get("form")) \
+-                        if kind == "gen" else payload
+-                    path = self._cached("music", song if kind == "song" else payload,
+-                                        self.music_volume, lambda: synth.render_song(song))
++                    song = self._song_of(resolved)
++                    path = self._music_file(song, song if kind == "song" else payload, self.music_volume)
+                     vol = 1.0
+                 if path is None or token != self._token:
+                     return
+diff --git a/engine/audio/synth.py b/engine/audio/synth.py
+index c8ba691..219682c 100644
+--- a/engine/audio/synth.py
++++ b/engine/audio/synth.py
+@@ -708,3 +708,28 @@ def write_wav(path, samples, gain=1.0, repeat=1):
+ 
+ def duration(samples):
+     return len(samples) / float(RATE)
++
++
++def main(argv):
++    """``python synth.py OUT.wav GAIN``: the song on standard input (JSON) as a sound file. The audio system makes a
++    song this way when it can: a program of its own does not take the time of the game that waits for it."""
++    import json
++    import os
++    import sys
++    path, gain = argv[0], float(argv[1])
++    try:
++        os.nice(10)
++    except (AttributeError, OSError):
++        pass
++    samples = render_song(json.loads(sys.stdin.buffer.read().decode("utf-8")))
++    if not samples:
++        return 1
++    tmp = "%s.%d.tmp" % (path, os.getpid())
++    write_wav(tmp, samples, gain=gain)
++    os.replace(tmp, path)
++    return 0
++
++
++if __name__ == "__main__":
++    import sys as _sys
++    _sys.exit(main(_sys.argv[1:]))

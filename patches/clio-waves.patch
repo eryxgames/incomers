@@ -1,8 +1,8 @@
 diff --git a/CHANGELOG.md b/CHANGELOG.md
-index 7f8ef29..0d9da84 100644
+index 7f8ef29..65356a8 100644
 --- a/CHANGELOG.md
 +++ b/CHANGELOG.md
-@@ -5,6 +5,34 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
+@@ -5,6 +5,41 @@ Notable changes to CLIo. Versions follow [semantic versioning](https://semver.or
  ## Unreleased
  
  ### Added
@@ -34,14 +34,64 @@ index 7f8ef29..0d9da84 100644
 +- **A voyage before a wave** (`"voyage"`; engine/voyage.py): one invader sets out through sectors of
 +  rocks, mines, pickets and drones, and others join on the way - bought at depots, called in,
 +  docked or through gates - until those that are left come to the planet, the wave itself.
++  Planets can lie on the way too, and sectors have belts and swarms.
++- **Soundtracks** (`music_sets`, `music_set`): several pieces for each of the game's tracks, and the
++  player chooses. A wave's music follows it (`play`, `rush`, `fly`, `planet`).
++- **A song with its melody, with it far off, or without it** (`melody` of a song, a wave and a soundtrack;
++  `music_melody` of the game and of the player): the same music, darker or brighter.
++- Long songs are made by a second Python that yields to the game, once, and kept at one level: a change
++  of the music's volume no longer makes them again.
  - **What a hero comes by is his to take up first** (`engine/realms/outfit.py`). Gear or a mount
    an effect gives while a hero is acting is offered to him there and then, with what it gives
    beside what he has; taken up, what he had goes to the hold. Left to himself he takes what is
 diff --git a/docs/AUTHORING.md b/docs/AUTHORING.md
-index 0ac622b..35069d3 100644
+index 0ac622b..45b1311 100644
 --- a/docs/AUTHORING.md
 +++ b/docs/AUTHORING.md
-@@ -3062,6 +3062,185 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
+@@ -891,6 +891,42 @@ pressure plate goes down or comes up, `lift` when a lift rides. Add or replace t
+ 
+ Rendered audio is cached in `~/.cache/clio/audio` (override with `CLIO_CACHE`).
+ 
++### Soundtracks
++
++A game can have more than one soundtrack: `music_sets` in `game.json`, each with a piece for the names
++of tracks that the game's scenes, levels and waves use, and `music_set`, the one it starts with.
++
++```json
++"music": "menu", "music_set": "brass",
++"music_sets": {
++  "brass": {"name": "Brass", "menu": "brass_slow", "fight": "brass_fast"},
++  "chip":  {"name": "Chip", "menu": "chip_slow", "fight": {"generate": {"mood": "battle", "seed": 7}}}}
++```
++
++A piece is anything a track can be. A name the soundtrack in use has nothing for stays what it is. The
++player's choice is the variable `music_set` of the world - a menu's `cycle` can set it
++(`{"kind": "cycle", "label": "Soundtrack", "var": "music_set", "choices": [["brass", "Brass"], ...]}`); it is
++heard from the next track on, over a `wave_menu` at once.
++
++**With its melody, or without.** Any track can be heard with its melody as written (`full`), far off (`low`) or
++without it (`none`), which is darker. The game says how much in `game.json` (`"music_melody": "none"`), a wave with
++`melody` - a word, or one for each part of it: `"melody": {"play": "none", "rush": "low"}` - and a soundtrack that
++needs it whatever the wave says with its own `"melody": "full"`. The player's choice is the variable `music_melody`
++(`full`, `low`, `none`; anything else leaves it to the game), and goes over all of these. The melody is the track
++`lead` of a song, unless the song says otherwise, by how much each of its tracks is louder or softer:
++
++```json
++"brass_fast": {"melody": {"low":  {"lead": 0.3, "bells": 0},
++                          "none": {"lead": 0, "bells": 0, "volume": 1.2}}, "instruments": {}, "patterns": {}}
++```
++
++`volume` there is for the song as a whole. A sound file cannot be taken apart: `{"file": "a.ogg", "low": "b.ogg",
++"none": "c.ogg"}` names one for each.
++
++A long song takes some seconds to make. CLIo makes it once, by a second Python that yields to the game, and
++keeps it with the rest of the rendered audio; its volume is laid over it afterwards. `CLIO_RENDER=here` makes
++it in the game's own process instead.
++
+ ### Sound sets
+ 
+ A game can have more than one set of sound effects. Every `sounds.NAME.json` in the game's folder is a set
+@@ -3062,6 +3098,199 @@ python -m engine.stagebot rootless          # sim5: cleared in 34.6 seconds of p
  
  `--level ID` starts a game at the scene that plays stage ID, as for levels.
  
@@ -179,6 +229,20 @@ index 0ac622b..35069d3 100644
 +`score`, `worth` (cores) for a `rock`, `mine`, `picket`, `drone`, `core`; `seed`: the same numbers
 +laid out another way. The course is the same every time.
 +
++**Planets on the way.** Among a voyage's sectors there can be planets, `{"planet": {...}}`, each with what
++is other there than in the wave itself: `name`, `say` (as it comes near), `platform`, `profile`,
++`cover`, `land`, `rules`, `won` (said when it is behind). One that is pacified is left: those that
++landed come back up, `gift` (invaders by their letters) joins - or is worth its price in cores where
++those recruit - and the voyage goes on. The wave itself stays the last. A sector can also have
++`belt` (rocks side by side across the field, with a gap three slots wide), `swarm` (five drones in a
++wedge) and `things` of its own (`{"picket": {"fire": 1.5}}`).
++
++**Music that follows a wave.** `"music"`: a track, or one for each part of it - `play`; `rush`, from the
++time a quarter is left, or they are low, or the platform has one life; on a voyage `fly` and `planet`
++too. `invaders.music` in `game.json` is for all waves; a sector or a planet can have its own `music`.
++The march keeps its own time, faster as they get fewer: a game that has a sound `march_soft` plays that
++for it under music, so that there are no two drums.
++
 +**Things that happen in a wave.** `events` is a list of `{"when": {...}, "view": {...}, "say":
 +"...", "sound": "..."}`: once all of its `when` holds (`beat`, `seconds`, `landed`, `kills`: at
 +least; `left`, `lives`: at most) the view is laid over the wave's from then on and the line is
@@ -295,10 +359,43 @@ index 6c02c05..115275e 100644
  
  class EditorError(Exception):
 diff --git a/engine/game.py b/engine/game.py
-index 35179ac..e6ecd37 100644
+index 35179ac..bcf28d1 100644
 --- a/engine/game.py
 +++ b/engine/game.py
-@@ -817,6 +817,18 @@ class Game(Actions):
+@@ -775,8 +775,32 @@ class Game(Actions):
+                 return entry[key]
+         return sc.get(key)
+ 
++    def soundtrack(self):
++        """The soundtrack in use, ``(name, {track name: track})``: of the game's ``music_sets`` the one the player
++        chose (``music_set`` in the world's variables), else the game's own choice (``music_set`` in game.json)."""
++        sets = self.cfg.get("music_sets") if isinstance(self.cfg.get("music_sets"), dict) else {}
++        for name in (self.world.vars.get("music_set"), self.cfg.get("music_set")):
++            if isinstance(sets.get(name), dict):
++                return name, sets[name]
++        return None, {}
++
++    def tune_in(self):
++        """From now on the names of tracks mean what the soundtrack in use has for them. True if that is another."""
++        _, tracks = self.soundtrack()
++        names = {k: v for k, v in tracks.items() if k not in ("name", "about", "melody") and v}
++        # how much of the melody is heard: as the player will have it, else as the soundtrack must have it, else as
++        # whoever asks for the track says (a wave), else as the game is
++        chosen = self.world.vars.get("music_melody")
++        always = chosen if chosen in ("full", "low", "none") else tracks.get("melody")
++        new = (names, always, self.cfg.get("music_melody"))
++        if new == (self.audio.music_names, self.audio.melody_always, self.audio.melody):
++            return False
++        self.audio.music_names, self.audio.melody_always, self.audio.melody = new
++        return True
++
+     def resume_music(self):
+         sc = self.world.scene
++        self.tune_in()
+         # what generated music is played on and how it is laid out: the scene's choice, else the game's
+         self.audio.music_sound = sc.get("music_sound") or self.cfg.get("music_sound") or "chip"
+         self.audio.music_form = sc.get("music_form") or self.cfg.get("music_form") or None
+@@ -817,6 +841,18 @@ class Game(Actions):
              from . import arcade                         # so does an arcade stage, in real time
              arcade.play_scene(self, sc)
              return True
@@ -317,7 +414,7 @@ index 35179ac..e6ecd37 100644
          if sc.get("skirmish") and not self.over and w.scene_id == sid:
              from . import rts                            # and a skirmish (real-time strategy)
              rts.play_scene(self, sc)
-@@ -1128,9 +1140,9 @@ class Game(Actions):
+@@ -1128,9 +1164,9 @@ class Game(Actions):
          cfg = self.cfg
          jump = self.settings.get("start_level")
          if jump:                                         # --level ID: straight to the scene that plays it
@@ -329,7 +426,7 @@ index 35179ac..e6ecd37 100644
              else:
                  self.started = True
                  self.set_difficulty(self.difficulty_request)
-@@ -1380,6 +1392,18 @@ class Game(Actions):
+@@ -1380,6 +1416,18 @@ class Game(Actions):
              from . import arcade
              arcade.play_scene(self, self.world.scene)
              return True
@@ -381,7 +478,7 @@ index fffe99b..232c390 100644
                  continue
              if k == "ctrl-d":
 diff --git a/engine/schema.py b/engine/schema.py
-index a0ec8fd..ae1838b 100644
+index a0ec8fd..99d2760 100644
 --- a/engine/schema.py
 +++ b/engine/schema.py
 @@ -202,6 +202,17 @@ KINDS = [
@@ -402,7 +499,7 @@ index a0ec8fd..ae1838b 100644
          R("skirmish", "ref", "A skirmish played here (real-time strategy)", of="skirmishes"),
          R("on_skirmish_win", "effects", "When its skirmish is won"),
          R("on_skirmish_lose", "effects", "When its skirmish is lost (none: the game is lost)"),
-@@ -363,6 +374,91 @@ KINDS = [
+@@ -363,6 +374,106 @@ KINDS = [
          R("crystal", "number", "Crystal in each crystal tile"),
          R("on_win", "effects", "When it is won"), R("on_lose", "effects", "When it is lost"),
          R("death_text", "ref", "Text when it is lost (and nothing else is said)", of="texts")]},
@@ -426,6 +523,9 @@ index a0ec8fd..ae1838b 100644
 +     "fields": [
 +        F("name"), F("title", label="Title shown"), F("intro", "lines", "Shown before it starts, a line each"),
 +        F("music", "ref", of="music"),
++        R("melody", "group", "How much of the music's melody is heard", fields=[
++            F(k, "choice", label, options=["full", "low", "none"]) for k, label in (
++                ("play", "In the wave"), ("rush", "In the last of it"), ("fly", "On the way to it"), ("planet", "Over a planet"))]),
 +        F("side", "choice", "The player", options=["hold", "send"]),
 +        R("as", "ref", "As another wave (what is not said here is that one's)", of="waves"),
 +        R("formation_of", "ref", "The formation: the draft the player sent in this wave, if there is one", of="waves"),
@@ -465,9 +565,21 @@ index a0ec8fd..ae1838b 100644
 +                F("name"), F("say", "text", "Said as it begins"), F("seconds", "number"),
 +                F("speed", "number", "Slots a second it goes by"), F("rock", "number", "Rocks"), F("mine", "number", "Mines"),
 +                F("picket", "number", "Pickets (they fire)"), F("drone", "number", "Drones (they hunt)"),
++                F("belt", "number", "Belts of rock, with a gap"), F("swarm", "number", "Swarms of five drones"),
 +                F("core", "number", "Cores adrift (depot, call)"),
 +                F("strays", "text", "Strays, by their letters (docking)"),
-+                F("gates", "lines", "Gates, a pair a line: who waits left | who waits right (ggg | b)")])]),
++                F("gates", "lines", "Gates, a pair a line: who waits left | who waits right (ggg | b)"),
++                F("music", "ref", of="music"),
++                R("melody", "choice", "How much of its melody is heard", options=["full", "low", "none"]),
++                R("planet", "group", "Or a planet, and nothing else in this row: what is other there", fields=[
++                    F("name"), F("say", "text", "Said as it comes near"), F("won", "text", "Said when it is pacified"),
++                    F("gift", "text", "Who joins there (an invader's letters)"),
++                    R("profile", "choice", "The pilot", options=["sweeper", "sniper", "camper", "ace"]),
++                    R("cover", "choice", "Its cover", options=["none", "bunkers", "wall", "city", "mending", "convoy"]),
++                    F("land", "number", "How many have to land"), F("music", "ref", of="music"),
++                    R("melody", "choice", "How much of its melody is heard", options=["full", "low", "none"]),
++                    R("platform", "group", "Its platform", fields=[F("lives", "number"), F("speed", "number"),
++                                                                   F("every", "number", "Seconds between its shots")])])])]),
 +        R("rules", "group", "How the formation moves", fields=[
 +            F("beat", "range", "Seconds a beat: with every rank, with one invader (0.8, 0.12)"),
 +            F("step", "number", "Slots across a beat"), F("drop", "number", "Slots down at an edge"),

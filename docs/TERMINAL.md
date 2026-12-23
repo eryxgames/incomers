@@ -47,6 +47,21 @@ themselves. So a page of your own can simply have
 
 with no headers and no service worker. A browser with neither still gets the button for a tab of its own.
 
+## From a disk
+
+A page opened by a double click may fetch nothing, not even the files beside it. The html5 zip has a `local.js` at its
+top with all of them in one plain script, and the page goes on from there: the worker as a `data:` address, the keys as
+messages, the songs through an `<audio>` element. So it needs a browser with JSPI, and the internet for Python itself.
+
+| | From itch.io, or a server | From a disk, or a frame with no headers |
+| --- | --- | --- |
+| Chrome, Edge | yes | 137 and newer |
+| Firefox | yes | 153 and newer |
+| Safari | yes | 27 and newer |
+
+Tried here in Chrome 158 and Firefox 162, in all four places, and in WebKitGTK 2.52 from a server. Not on a phone, and
+not in Safari itself.
+
 ## Into CLIo
 
 `engine/editor/web/term.mjs`, `tests/test_term.py`, this file, and `patches/clio-terminal.patch` (the switch in

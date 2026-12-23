@@ -10,6 +10,17 @@
    "vol": 0.35
   }
  ],
+ "march_soft": [
+  {
+   "wave": "square",
+   "freq": [
+    340,
+    240
+   ],
+   "dur": 0.03,
+   "vol": 0.1
+  }
+ ],
  "shoot": [
   {
    "wave": "square",

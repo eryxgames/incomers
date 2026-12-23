@@ -1,7 +1,7 @@
 # INCOMERS on itch.io
 
 What to put where on the project's page, field by field, in the order itch.io's *Edit game* form asks for
-it. The rich text (the description, the install instructions and the first devlog post) is in
+it. The rich text (the description, the install instructions and the devlog post for the reveal) is in
 [`page.html`](page.html): open it in a browser and copy each box into its field. The pictures are in this
 folder; `python tools/itch_art.py` draws the cover, banner, embed image and GIFs again from the game.
 
@@ -11,14 +11,14 @@ folder; `python tools/itch_art.py` draws the cover, banner, embed image and GIFs
 | --- | --- |
 | Title | `INCOMERS` |
 | Project URL | `eryxgames.itch.io/incomers` (the release workflow's `ITCH_PROJECT` is `eryxgames/incomers`) |
-| Short description or tagline | `An invaders game for the terminal, played from both sides: hold the platform, or send the incomers.` |
+| Short description or tagline | `An invaders game for the terminal, played from both sides. They're just incoming.` |
 | Classification | Games |
 | Kind of project | HTML |
 | Release status | In development (*Prototype* is offered too, but players tend to read it as a concept rather than a game) |
 | Pricing | No payments, or donations if you take them on CLIo |
 | Uploads | Pushed by the release workflow; see *Uploads* below |
 | Embed options | See *Embed options* below |
-| Description | `page.html`, first box, with `hold.gif` and `pacify.gif` put in where it says |
+| Description | `page.html`, first box, with `hold.gif`, `pacify.gif` and `arcade.gif` put in where it says |
 | Genre | Shooter |
 | Tags (10 at most) | `Arcade`, `Shoot 'Em Up`, `Retro`, `ascii`, `Terminal`, `termux`, `Pixel Art`, `Sci-fi`, `Strategy`, `Short` |
 | AI generation disclosure | Yes: AI assisted, in Code, Graphics, Sounds and Text (as CLIo's page says) |
@@ -61,11 +61,11 @@ butler's documentation), so the *played in the browser* tick is set once, after 
 | Where | File | Size |
 | --- | --- | --- |
 | Cover image (Edit game) | `cover.png` | 630 × 500, itch.io's recommended size |
-| Screenshots (Edit game), in this order | `screenshots/01-hold-on-rails.png` … `07-green-tube.png` | 1920 × 1080 each |
+| Screenshots (Edit game), in this order | `screenshots/`: 01, 08, 02, 03, 09, 04, 05, 06, 07 (a side each early on) | 1920 × 1080 each |
 | Banner (Edit theme → Banner) | `banner.png` | 960 × 280 |
 | Background of the *Run game* panel (Edit theme, the embed's background image) | `embed.png` | 640 × 360 |
-| In the description | `hold.gif`, `pacify.gif` | 640 × 360 |
-| Devlog post's cover | `banner.png` | |
+| In the description | `hold.gif`, `pacify.gif`, `arcade.gif` | 640 × 360 |
+| Devlog post | `banner.png` as its cover, `arcade.gif` in the text | |
 
 The screenshots are the web build in Chrome at 1920 × 1080, the size where the 11 × 8 sprites are drawn:
 
@@ -76,6 +76,8 @@ The screenshots are the web build in Chrome at 1920 × 1080, the size where the 
 5. **HOLD 2: Cover**: the Rapid trigger on, a kill, a pickup falling.
 6. **Story, set 1**: the column seen from behind, the leader marked.
 7. **The green tube**: HOLD 1 in green with scan lines.
+8. **ARCADE, the belt**: ten incomers under way, one more to fetch, rocks ahead.
+9. **ARCADE, the outpost**: the first planet of the long run, its gun behind bunkers.
 
 itch.io no longer reliably animates GIFs among the screenshots, so the GIFs go in the description (as CLIo's
 page has them).
@@ -86,13 +88,18 @@ The game's own colours: background `#06080c`, the page's inner background `#0b0b
 links `#40c8ff` (the platform), buttons `#ffd84a` (the draft's cursor). A monospaced font if the theme's
 list has one.
 
-## The first release, in order
+## Which terminal the browser version uses
 
-1. Create the project with the fields above, as a **Draft**, and set its URL to `eryxgames.itch.io/incomers`.
-2. Check butler: on GitHub, Actions → Release → *Run workflow*. Its first step says whether `BUTLER_API_KEY` is
-   set and whether itch.io takes it for `eryxgames/incomers`.
-3. Push the tag: `git tag -a v0.3.0 -m "INCOMERS 0.3.0" && git push origin v0.3.0`. The workflow tests, makes
-   the GitHub release and pushes both channels.
-4. On itch.io: tick *played in the browser* on the html5 upload, set the embed options, add the pictures and
-   the description, and play it on the page.
-5. Make it Public, and post the devlog (`page.html`, third box).
+`tools/build.py --web` packs xterm.js unless it is told `--player clio`: CLIo's own terminal, where a key held down moves
+the platform at once instead of after the system's repeat delay. It has been
+tried in Chrome, Firefox and WebKit on a computer, not on a phone yet: try it there before choosing it. The release workflow has the choice at its top (`WEB_PLAYER`, now `xterm`).
+
+## The reveal, in order
+
+1. The project exists, restricted. Its fields as above.
+2. Push the tag (`git tag -a v0.5.0 -m "INCOMERS 0.5.0" && git push origin v0.5.0`), or make the release on GitHub by
+   hand: the workflow then tests, puts the zips on the GitHub release, and pushes both channels to itch.io.
+3. On itch.io: see that *played in the browser* is ticked on the html5 upload and the embed options are set, add the
+   pictures and the description, and play it on the page once, with sound.
+4. Set *Visibility & access* to **Public**.
+5. Post the devlog (`page.html`, third box). A post made while the page is restricted is seen by nobody.

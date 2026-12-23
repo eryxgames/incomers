@@ -140,6 +140,11 @@ class PageTests(unittest.TestCase):
         self.assertIn('"runPythonAsync"', worker)
         self.assertIn("WebAssembly.Suspending", self.read("play.mjs"))
 
+    def test_opened_from_a_disk_the_game_starts_once(self):
+        page, script = self.read("play.html"), self.read("play.mjs")
+        self.assertIn('location.protocol === "file:"', page)       # local.js starts it, with the files...
+        self.assertRegex(script, r'if \(LOCAL \|\| location\.protocol !== "file:"\) \{\n  main\(\)')  # ...and the page's own script does not
+
 
 if __name__ == "__main__":
     unittest.main()

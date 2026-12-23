@@ -12,12 +12,16 @@ stage: its platform, its pilot, its cover. How the formation grows is ``recruit`
 - ``docking``: strays drift by, each of its kind; one that is touched joins on the side it was touched on;
 - ``gates``: gates two by two, each with who waits behind it; the formation goes through one of them.
 
+Among the sectors there can be planets too (``{"planet": {...}}``: what is other there than in the wave itself). One
+that is pacified is left behind: those that landed come back, a few who lived there join, and the voyage goes on.
+
 The course is the same for all four (the same rocks at the same times), and the same every time: it is made from the
 sector's numbers and a seed. Whole numbers and no chance, as in :mod:`engine.invaders`, which steps and draws it."""
 from __future__ import annotations
 
+from . import bricks
 from .arcade import clamp, colour, sign
-from .invaders import DOWN, FIRE, FP, HALF, LEFT, RIGHT, UP, Shot, Stage, Unit
+from .invaders import DOWN, FIRE, FP, HALF, LEFT, RIGHT, UP, Pilot, Shot, Stage, Unit
 
 RECRUITS = ("depot", "call", "docking", "gates")
 VAR = "wave_recruit"                                     # the player's choice, in the world's variables
@@ -28,7 +32,12 @@ VAR = "wave_recruit"                                     # the player's choice, 
 VOYAGE = {"recruit": "depot", "start": "g", "most": [8, 3], "speed": [7.0, 4.5], "gun": 0.32, "shot": 2.4,
           "forward": 0.55, "seed": 1, "fare": 0, "toll": 0, "sectors": []}
 SECTOR = {"name": None, "say": None, "seconds": 28, "speed": 2.2, "rock": 6, "mine": 0, "picket": 0, "drone": 0,
-          "core": 6, "strays": [], "gates": []}
+          "core": 6, "strays": [], "gates": [], "belt": 0, "swarm": 0, "things": {}, "music": None, "melody": None}
+# ``belt``: rocks side by side across the whole field, with a gap three slots wide. ``swarm``: five drones in a wedge.
+# ``things``: what is other of the things in this sector.
+GAP = 3
+# What a planet among the sectors has of its own; all else is as in the wave. ``gift``: who joins there.
+PLANET = ("name", "say", "gift", "won", "platform", "profile", "cover", "land", "rules", "music", "melody")
 # What flies there. ``speed``: how fast it comes, of the sector's. ``pass``: nothing hits it, touching it does no harm.
 THINGS = {
     "rock": {"hp": 2, "speed": 1.0, "score": 5, "sprite": "rock", "color": "#8a8478", "worth": 0},
@@ -93,7 +102,7 @@ def gate_of(g, legend):
 class Voyage(Stage):
     """A stage with space before it. ``phase`` is ``fly`` in a sector, ``draft`` at a depot, ``arrive`` while the
     planet comes near, and then ``play``, a wave like any other."""
-    own_phases = ("fly", "arrive")
+    own_phases = ("fly", "arrive", "leave")
     handheld = False                                     # played on a touch screen (play_frame says)
 
     def __init__(self, spec, sid="wave", data=None, rate=20, exact=False, view=None, recruit=None):
@@ -101,8 +110,15 @@ class Voyage(Stage):
         Stage.__init__(self, spec, sid, data, rate, exact, view)
         v = self.v = dict(VOYAGE, **(spec.get("voyage") or {}))
         self.recruit = recruit if recruit in RECRUITS else v["recruit"] if v["recruit"] in RECRUITS else "depot"
-        self.sectors = [dict(SECTOR, **s) for s in v["sectors"] if isinstance(s, dict)] or [dict(SECTOR)]
-        self.specs = {k: dict(s, **((v.get("things") or {}).get(k) or {})) for k, s in THINGS.items()}
+        self.legs = [dict(SECTOR, **s) if "planet" not in s else {"planet": dict(s["planet"] or {})}
+                     for s in v["sectors"] if isinstance(s, dict)] or [dict(SECTOR)]
+        self.sectors = [s for s in self.legs if "planet" not in s]
+        self.leg = 0                                     # where in all that it is; past the last leg is the wave itself
+        self.planet = None                               # the planet it is over, or going to: None for the last
+        self.pacified = 0
+        self.whole_name = self.name
+        self.base = {k: dict(s, **((v.get("things") or {}).get(k) or {})) for k, s in THINGS.items()}
+        self.specs = self.base
         self.most = (clamp(int(v["most"][0]), 1, self.W), clamp(int(v["most"][1]), 1, self.H - 4))
         self.grid = (self.most[0], self.most[1])
         self.things = []
@@ -122,7 +138,8 @@ class Voyage(Stage):
         self.phase = "fly"
         self.flag = None
         self._muster(start or {(0, 0): self.roster[0]})
-        self._sail(0)
+        self.leg = -1
+        self._onward()
 
     @property
     def auto(self):
@@ -130,10 +147,26 @@ class Voyage(Stage):
         a touch screen (a thumb steers)."""
         return self.handheld or not self.exact
 
+    def mood(self):
+        """For the music: ``fly`` on the way (and at a depot), ``planet`` from the time one comes near."""
+        return "planet" if self.phase in ("arrive", "play") else "fly"
+
+    def track(self):
+        return self._scored(self.mood(), self.sectors[self.sector] if self.mood() == "fly" else self.planet)
+
+    def tracks(self):
+        out = []
+        for leg in self.legs + [{"planet": None}]:       # (the last planet is the wave itself)
+            t = self._scored("planet", leg["planet"]) if "planet" in leg else self._scored("fly", leg)
+            if t and t not in out:
+                out.append(t)
+        return out
+
     # ---- the sectors -------------------------------------------------------- #
     def _sail(self, i):
         """Into sector ``i``: its course is laid out."""
         s = self.sectors[i]
+        self.specs = {k: dict(t, **((s.get("things") or {}).get(k) or {})) for k, t in self.base.items()}
         self.sector, self.at, self.phase = i, 0, "fly"
         self.length = max(self.rate * 4, int(float(s["seconds"]) * self.rate))
         self.speed = max(1, int(round(float(s["speed"]) * FP / self.rate)))
@@ -159,6 +192,17 @@ class Voyage(Stage):
             t = self.length * (j + 1) // (len(pairs) + 1)
             course.append((t, "gate", 0, (0, gate_of(a, self.legend))))
             course.append((t, "gate", 0, (1, gate_of(b, self.legend))))
+        slots = self.W
+        for j in range(max(0, int(s.get("belt") or 0))):    # (after all the others: a sector without has the course it had)
+            t = self.length * (2 * j + 1) // (2 * int(s["belt"])) + chance(self.rate)
+            gap = chance(slots - GAP + 1)
+            for c in range(slots):
+                if not gap <= c < gap + GAP:
+                    course.append((t + chance(4), "rock", c * FP, None))
+        for j in range(max(0, int(s.get("swarm") or 0))):
+            t, x = self.length * (j + 1) // (int(s["swarm"]) + 1), (2 + chance(max(1, slots - 5))) * FP
+            for k in (0, -1, 1, -2, 2):
+                course.append((t + abs(k) * 5, "drone", clamp(x + k * FP, 0, (slots - 1) * FP), k * FP))
         skip = {"depot": ("stray", "gate"), "call": ("stray", "gate"), "docking": ("core", "gate"),
                 "gates": ("core", "stray")}[self.recruit]
         self.course = sorted([e for e in course if e[1] not in skip], key=lambda e: (e[0], e[1], e[2]))
@@ -171,6 +215,9 @@ class Voyage(Stage):
         self._fly(c)
         if self.phase == "arrive":
             self._arrive()
+            return
+        if self.phase == "leave":
+            self._leave()
             return
         self.scroll += self.speed
         self._guns(c)
@@ -203,6 +250,10 @@ class Voyage(Stage):
         self.shots, self.things = [], []
         self.events.append("clear")
         self._gather()
+        self._shop()
+
+    def _shop(self):
+        """By way of a depot, if that is where it recruits and there is something to spend; then on."""
         toll = max(0, int(self.v.get("toll", 0)))
         if self.recruit == "depot" and self.points - toll >= min(self.cost(k) for k in self.roster):
             self.points -= toll
@@ -218,11 +269,81 @@ class Voyage(Stage):
         self._onward()
 
     def _onward(self):
-        if self.sector + 1 < len(self.sectors):
-            self._sail(self.sector + 1)
+        """The next leg: a sector, a planet among them, or the wave itself."""
+        self.leg += 1
+        if self.leg < len(self.legs) and "planet" not in self.legs[self.leg]:
+            self._sail(sum(1 for s in self.legs[:self.leg] if "planet" not in s))
+            return
+        self.planet = self.legs[self.leg]["planet"] if self.leg < len(self.legs) else None
+        self._sight(self.planet)
+        self.phase, self.rise, self.at = "arrive", 4 * FP, 0
+        said = (self.planet.get("say") or "%s. Somebody is at home." % self.planet.get("name", "A planet")) if self.planet \
+            else self.v.get("arrive") or "The planet. Somebody is at home."
+        self.tell(str(said), "alert", 3)
+
+    def next_name(self):
+        """What comes after this, for the depot to say."""
+        if self.leg + 1 >= len(self.legs):
+            return "the planet"
+        s = self.legs[self.leg + 1]
+        if "planet" in s:
+            return str(s["planet"].get("name") or "a planet")
+        return str(s.get("name") or "sector %d" % (self.sector + 2))
+
+    def _sight(self, planet):
+        """What stands on the planet ahead: a platform, its pilot and its cover, new."""
+        spec = {k: v for k, v in self.spec.items() if k not in ("voyage", "formation", "intro", "events")}
+        for k, v in (planet or {}).items():
+            if k in ("platform", "rules"):
+                spec[k] = dict(spec.get(k) or {}, **v)
+            elif k in ("profile", "cover", "land"):
+                spec[k] = v
+        st = Stage(spec, self.id, self.data, self.rate, self.exact, None)
+        for k in ("pspec", "pv", "rail", "stops", "plat", "profile", "cover", "land_need", "rules", "beat_slow", "beat_fast",
+                  "step_x", "drop_y", "advance_y", "gun_gap", "rogue_v", "pickup_v", "max_shots"):
+            setattr(self, k, getattr(st, k))
+        self.pilot = Pilot(self, self.profile)
+        self.command = int(self.cmd_spec.get("start", 2))
+        self.landed = self.beats = 0
+        self.fire_gap = 0
+        self.name = str(planet.get("name") or self.whole_name) if planet else self.whole_name
+
+    def _pacified(self):
+        """A planet on the way is behind it: who landed comes back, and it goes on."""
+        p = self.planet or {}
+        self.pacified += 1
+        self.score += 300
+        self.shots, self.pickups = [], []
+        back = [u.kind for u in self.units if u.landed]
+        self.units = [u for u in self.units if u.alive]
+        if not self.units:                               # all of them landed, or fell winning it: one gets up again
+            u = Unit(self.kinds[back.pop(0) if back else self.roster[0]], 0, 0, 0)
+            u.x, u.y = (self.W // 2) * FP, 3 * FP
+            u.rogue = True
+            self.units = [u]
+        self.flag = None if self.flag is None or not self.flag.alive or self.flag.rogue else self.flag
+        self._gather()
+        for kind in back:
+            if self.join(kind):
+                self.got -= 1                            # (it had joined before)
+        gift = [self.legend[ch] for ch in str(p.get("gift") or "") if ch in self.legend]
+        if gift and self.recruit in ("depot", "call"):
+            self.points += sum(self.cost(k) for k in gift)
         else:
-            self.phase, self.rise, self.at = "arrive", 4 * FP, 0
-            self.tell(str(self.v.get("arrive") or "The planet. Somebody is at home."), "alert", 3)
+            for kind in gift:
+                self.join(kind)
+        self._loosen()
+        self.tell(str(p.get("won") or "%s is pacified. On." % self.name), "good", 3)
+
+    def _leave(self):
+        """The planet falls behind; then a depot, or the next leg."""
+        if self.at == 0:
+            self._pacified()
+        self.at += 1
+        self.rise += 4 * FP // (2 * self.rate)
+        if self.at >= 2 * self.rate:
+            self.rise, self.name = 0, self.whole_name
+            self._shop()
 
     def launch(self):
         """The depot is left with what was set out."""
@@ -287,11 +408,10 @@ class Voyage(Stage):
         self._hold_in(self.ox, self.oy)
 
     def _loosen(self):
-        """As over a planet, whoever has nobody beside it leaves the formation - but never the last of it: one
-        incomer, the one that leads, is a formation."""
+        """As in any wave, whoever has nobody beside it leaves the formation - but never the last of it: one
+        incomer, the one that leads, is a formation. That holds over a planet too, for who has come so far."""
         if self.phase == "play":
-            Stage._loosen(self)
-            return
+            self.flag = Stage.leader(self) or self.flag
         formed = self.formed()
         if not formed:
             return
@@ -329,7 +449,7 @@ class Voyage(Stage):
         dy = self._slide(c, "y", UP, DOWN)
         if self.flip:                                    # seen from behind, up is forward
             dy = -dy
-        if self.phase == "arrive":
+        if self.phase != "fly":
             dy = 0
         if dx or dy:
             self._hold_in(self.ox + dx, self.oy + dy)
@@ -432,7 +552,8 @@ class Voyage(Stage):
                 k = k if k < turn // 2 else turn - k
                 t.x = clamp(t.home + int((k - turn // 4) * float(s["sway"]) * FP * 4 // turn), 0, (self.W - 1) * FP)
             if s.get("seek") and lead is not None:
-                t.x = clamp(t.x + sign(lead.cx - t.cx) * min(abs(lead.cx - t.cx), int(float(s["seek"]) * FP / self.rate)),
+                to = lead.cx + (t.what if isinstance(t.what, int) else 0)       # (one of a swarm keeps its place in it)
+                t.x = clamp(t.x + sign(to - t.cx) * min(abs(to - t.cx), int(float(s["seek"]) * FP / self.rate)),
                             0, (self.W - 1) * FP)
             if s.get("fire") and t.y < (self.H - 1) * FP and t.timer % max(2, int(float(s["fire"]) * self.rate)) == 0:
                 v = max(1, int(float(s["shot"]) * FP / self.rate))
@@ -560,6 +681,12 @@ class Voyage(Stage):
 
     # ---- how it ends, and what is said of it ----------------------------------- #
     def _end(self, result, why):
+        if not self.result and self.phase == "leave":
+            return                                       # (won already, this very tick)
+        if result == "won" and not self.result and self.planet is not None and self.phase == "play":
+            self.phase, self.at, self.rise = "leave", 0, 0      # the rest is done when this tick is over (_leave)
+            self.events.append("clear")
+            return
         if not self.result and result == "won":
             self.score += 50 * sum(1 for u in self.units if u.alive)
         Stage._end(self, result, why)
@@ -567,19 +694,19 @@ class Voyage(Stage):
     def stats(self):
         s = Stage.stats(self)
         s.update(draft=None, recruit=self.recruit, sector=self.sector + 1, sectors=len(self.sectors), joined=self.got,
-                 reached=self.phase == "play", units=sum(1 for u in self.units if u.alive), points=self.points)
+                 reached=self.phase == "play" and self.planet is None, pacified=self.pacified,
+                 over_planet=self.phase == "play", units=sum(1 for u in self.units if u.alive), points=self.points)
         return s
 
     def key(self):
-        return Stage.key(self) + (self.sector, self.at, self.points, self.rise, tuple(t.key() for t in self.things))
+        return Stage.key(self) + (self.leg, self.sector, self.at, self.points, self.rise, tuple(t.key() for t in self.things))
 
     def hud_own(self, unicode, short):
         """The line above the picture on the way (None over the planet: a wave's own)."""
         cores = self.recruit in ("depot", "call")
         if self.phase == "draft":
             left = self.budget - self.spent()
-            where = self.sectors[self.sector + 1].get("name") or "sector %d" % (self.sector + 2) \
-                if self.sector + 1 < len(self.sectors) else "the planet"
+            where = self.next_name()
             return [("DEPOT  " if not short else "", "title"), ("CORES %d" % left, "ammo" if left else "dim"),
                     ("  UNITS %d" % len(self.draft), "text"), ("  NEXT: %s" % where, "info")]
         if self.phase not in self.own_phases:
@@ -620,9 +747,9 @@ class Voyage(Stage):
         """The words over the picture at the end, or None: a wave's own."""
         s = self.stats()
         if self.result == "won":
-            return [("PLANET PACIFIED", "good"), ("%d of %d came through." % (s["units"], s["joined"] + 1), "text"),
+            return [("PLANET PACIFIED" if not self.pacified else "ALL %d PLANETS PACIFIED" % (self.pacified + 1), "good"), ("%d of %d came through." % (s["units"], s["joined"] + 1), "text"),
                     ("Score %d" % s["score"], "text")]
-        where = "over the planet" if s["reached"] else "in sector %d of %d" % (s["sector"], s["sectors"])
+        where = "over the planet" if s["reached"] else "over %s" % self.name if s["over_planet"] else "in sector %d of %d" % (s["sector"], s["sectors"])
         return [("LOST %s" % where.upper(), "hurt"), ("Score %d   %d had joined" % (s["score"], s["joined"]), "text")]
 
     # ---- its picture --------------------------------------------------------------- #
@@ -694,7 +821,7 @@ class Voyage(Stage):
                 put(t.x, t.y, marks.get(t.kind, "?"), c)
 
 
-def problems(where, spec, legend, kinds):
+def problems(where, spec, legend, kinds, covers=None, profiles=None):
     """What is wrong with a wave's ``voyage``."""
     v = spec.get("voyage")
     if v is None:
@@ -720,15 +847,39 @@ def problems(where, spec, legend, kinds):
     sectors = v.get("sectors")
     if not isinstance(sectors, list) or not sectors:
         return out + ["%s: a voyage needs sectors" % where]
+    if isinstance(sectors[-1], dict) and "planet" in sectors[-1]:
+        out.append("%s: its last leg is a planet, and the wave itself comes right after: put a sector between" % where)
     for i, s in enumerate(sectors):
         at = "%s, sector %d" % (where, i + 1)
         if not isinstance(s, dict):
             out.append("%s should be an object" % at)
             continue
+        if "planet" in s:
+            p = s["planet"]
+            if not isinstance(p, dict) or len(s) > 1:
+                out.append("%s: a planet is an object, and alone: {\"planet\": {...}}" % at)
+                continue
+            for k in p:
+                if k not in PLANET:
+                    out.append("%s: a planet's '%s' is not one of %s" % (at, k, ", ".join(PLANET)))
+            if any(ch not in legend for ch in str(p.get("gift") or "")):
+                out.append("%s: a gift no invader has: %s" % (at, p["gift"]))
+            for k in ("platform", "rules"):
+                if p.get(k) is not None and not isinstance(p[k], dict):
+                    out.append("%s: a planet's %s should be an object" % (at, k))
+            if covers is not None:
+                out.extend(bricks.problems(at, p.get("cover"), covers))
+            if profiles is not None and isinstance(p.get("profile"), str) and p["profile"] not in profiles:
+                out.append("%s: its pilot '%s' is not one of %s" % (at, p["profile"], ", ".join(sorted(profiles))))
+            if p.get("melody") not in (None, "full", "low", "none"):
+                out.append("%s: melody should be full, low or none" % at)
+            continue
+        if s.get("melody") not in (None, "full", "low", "none"):
+            out.append("%s: melody should be full, low or none" % at)
         for k, n in s.items():
             if k not in SECTOR:
                 out.append("%s: '%s' is not one of %s" % (at, k, ", ".join(SECTOR)))
-            elif k in HAZARDS + ("core", "seconds", "speed") and (not isinstance(n, (int, float)) or isinstance(n, bool) or n < 0):
+            elif k in HAZARDS + ("core", "belt", "swarm", "seconds", "speed") and (not isinstance(n, (int, float)) or isinstance(n, bool) or n < 0):
                 out.append("%s: %s should be a number, at least 0" % (at, k))
         strays = s.get("strays")
         bad = [ch for ch in strays if ch not in legend] if isinstance(strays, str) else [k for k in strays or [] if k not in kinds]

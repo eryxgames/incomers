@@ -248,6 +248,37 @@
   ]
  },
  {
+  "id": "arcade_long",
+  "name": "ARCADE: The long way",
+  "description": "The module loads.",
+  "wave": "arcade_long",
+  "exits": [],
+  "on_wave_won": [
+   {
+    "set": "arcade_long_done"
+   },
+   {
+    "say": "Three planets pacified. None of it was an invasion."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_lost": [
+   {
+    "say": "Survival is optional. There is always one more."
+   },
+   {
+    "goto": "console"
+   }
+  ],
+  "on_wave_quit": [
+   {
+    "goto": "console"
+   }
+  ]
+ },
+ {
   "id": "story",
   "name": "Recruit set",
   "description": "The set loads.",

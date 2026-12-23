@@ -4,6 +4,7 @@
 lost, the pictures fit, and it plays through CLIo's own screens - in a terminal's lines and on the web page.
 
 Run from the CLIo tree the game is built into: ``python tools/build.py --test``."""
+import json
 import os
 import sys
 import unittest
@@ -19,6 +20,7 @@ from engine.invaders import FP, HALF, View, autoplay, make  # noqa: E402
 from engine.realtime import Controls  # noqa: E402
 
 GAME = os.path.join(ROOT, "games", "incomers")
+REPO = os.environ.get("INCOMERS_REPO") or ROOT                # (the tests run in the CLIo tree the game is built into)
 HOLD = ("h1", "h2", "h3")
 SEND = ("p1", "p2", "p3")
 
@@ -96,6 +98,8 @@ def idle(st):
 PAGE = r"""
 import json, os, re, sys, time
 sys.path.insert(0, ROOT)
+from engine.audio import synth
+synth.render_song = lambda song, *more: [0.1] * 4000      # (the songs are baked for a real page; none is heard here)
 from engine import web
 REAL = time.sleep
 
@@ -148,7 +152,7 @@ def on_a_page(argv, keys):
     script = "ROOT, KEYS, ARGV, DATA, CACHE = %r, %r, %r, %r, %r\n" % (
         os.path.abspath(ROOT), keys, argv, os.path.join(tmp, "data"), os.path.join(tmp, "cache")) + PAGE
     try:
-        run = subprocess.run([sys.executable, "-c", script], cwd=ROOT, env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+        run = subprocess.run([sys.executable, "-c", script], cwd=ROOT, env=dict(os.environ, PYTHONIOENCODING="utf-8", CLIO_RENDER="here"),
                              capture_output=True, timeout=300)
         lines = run.stderr.decode("utf-8", "replace").strip().splitlines()
         try:
@@ -302,7 +306,7 @@ def flier(st):
     if st.phase == "play":
         g, p = st.gun(), st.plat
         return (["space"] if g is not None and abs(p.cx - g.cx) < FP // 2 else []) + (["down"] if st.command >= 4 else []), ()
-    if st.phase == "arrive" or st.tick % 3:
+    if st.phase in ("arrive", "leave") or st.tick % 3:
         return [], ("space",)
     units = st.formed()
     good = [t for t in st.things if t.kind in ("core", "stray") and t.y > st.flag.y - FP]
@@ -360,6 +364,21 @@ class TrialTests(unittest.TestCase):
             self.assertIn(st.result, ("won", "lost"))
             self.assertTrue(60 < s["seconds"] < 240, s["seconds"])
 
+    def test_the_long_way_has_three_planets_and_can_be_gone(self):
+        far = []
+        for way in voyage.RECRUITS:
+            st = make(self.data, "arcade_long", recruit=way, exact=True)
+            self.assertEqual((len(st.sectors), sum(1 for s in st.legs if "planet" in s)), (7, 2))
+            st.paused = None
+            while not st.result and st.tick < 20 * 700:
+                keys, held = flier(st)
+                st.step(Controls(st.tick, held, keys))
+            s = st.stats()
+            self.assertIn(st.result, ("won", "lost"), way)
+            self.assertTrue(s["over_planet"] or s["pacified"], (way, s))      # its course is kind to a beginner: nobody is lost
+            far.append(s["pacified"])                                          # among the first rocks (one in 24 is not)
+        self.assertGreaterEqual(max(far), 1, far)
+
     def test_one_that_does_nothing_does_not(self):
         for way in voyage.RECRUITS:
             st = make(self.data, "arcade", recruit=way, exact=True)
@@ -367,6 +386,85 @@ class TrialTests(unittest.TestCase):
             while not st.result and st.tick < 20 * 400:
                 st.step(Controls(st.tick, (), ["enter"] if st.phase == "draft" else ()))
             self.assertEqual(st.result, "lost", way)
+
+
+class SoundtrackTests(unittest.TestCase):
+    """Every soundtrack has a piece for every moment, and the browser version's files are of the songs as they are."""
+    ROLES = {"console", "battle", "rush", "fly", "planet"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = GameData(GAME)
+        cls.sets = cls.data.config["music_sets"]
+
+    def test_each_has_them_all(self):
+        self.assertIn(self.data.config["music_set"], self.sets)
+        self.assertEqual(set(self.data.config["invaders"]["music"].values()) | {"console"}, self.ROLES)
+        for name, tracks in self.sets.items():
+            self.assertEqual(set(tracks) - {"name", "about", "melody"}, self.ROLES, name)
+            for role in self.ROLES:
+                track = tracks[role]
+                self.assertTrue(isinstance(track, dict) and "generate" in track or track in self.data.songs, (name, role))
+        used = {t for s in self.sets.values() for t in s.values() if isinstance(t, str)}
+        self.assertEqual(set(self.data.songs) - used, set())
+
+    def test_the_melody_comes_nearer_as_you_go(self):
+        def heard(wave, *moods):
+            st = make(self.data, wave)
+            return [(st._scored(m) if m else st.track())["melody"] if isinstance(st._scored(m or "play"), dict) else None for m in moods]
+        self.assertEqual(self.data.config["music_melody"], "none")
+        self.assertEqual([heard(w, "play", "rush") for w in HOLD], [[None, None], ["none", "low"], ["full", "full"]])
+        self.assertEqual([heard(w, "play", "rush") for w in SEND], [[None, None], ["none", "low"], ["full", "full"]])
+        st = make(self.data, "arcade_long")
+        legs = [(leg.get("planet") or leg).get("melody") or "none" for leg in st.legs] + [st._scored("planet")["melody"]]
+        self.assertEqual(legs, sorted(legs, key=["none", "low", "full"].index))              # it never goes back
+        self.assertEqual(len(st.tracks()), 6)
+        for name, song in self.data.songs.items():                                            # and each song says what it is
+            self.assertEqual(set(song["melody"]), {"low", "none"}, name)
+            for mix in song["melody"].values():
+                self.assertLessEqual(set(mix) - {"volume"}, set(song["instruments"]), name)
+
+    def test_the_menus_offer_them(self):
+        found = []
+
+        def walk(items):
+            for i in items or []:
+                if i.get("var") == "music_set":
+                    found.append([c[0] for c in i["choices"]])
+                if i.get("var") == "music_melody":
+                    self.assertEqual({c[0] for c in i["choices"]}, {"auto", "full", "low", "none"})
+                    found[-1].append("melody")
+                if i.get("var") == "wave_listen":
+                    self.assertEqual({c[0] for c in i["choices"]}, self.ROLES)
+                walk(i.get("items"))
+        walk(self.data.menus["front"]["items"])
+        self.assertTrue(found)
+        for choices in found:
+            self.assertEqual(choices, list(self.sets) + ["melody"])
+
+    def test_the_songs_are_songs(self):
+        from engine.audio import synth
+        for name, song in self.data.songs.items():
+            lengths = {}
+            for pattern in song["patterns"].values():
+                for track, text in pattern.items():
+                    self.assertIn(track, song["instruments"], name)
+            self.assertTrue(all(p in song["patterns"] for p in song["sequence"]), name)
+            self.assertTrue(0 < song["volume"] <= 1, name)
+        short = min(self.data.songs, key=lambda n: len(json.dumps(self.data.songs[n])))
+        got = synth.render_song(self.data.songs[short])
+        self.assertGreater(len(got), 15 * synth.RATE)
+        self.assertGreater(max(abs(v) for v in got[::50]), 0.1)
+
+    @unittest.skipUnless(os.path.isdir(os.path.join(REPO, "soundtrack", "baked")), "only in the repository")
+    def test_what_is_baked_is_not_stale(self):
+        sys.path.insert(0, os.path.join(REPO, "tools"))
+        import build
+        with open(os.path.join(REPO, "soundtrack", "baked", "baked.json"), encoding="utf-8") as f:
+            have = json.load(f)
+        self.assertEqual({n: m for n, (_s, m) in build.baked_tracks().items()}, have, "run: python soundtrack/make.py --bake")
+        for name in have:
+            self.assertTrue(os.path.exists(os.path.join(REPO, "soundtrack", "baked", name + ".ogg")), name)
 
 
 class ScreenTests(unittest.TestCase):
@@ -408,7 +506,7 @@ class ScreenTests(unittest.TestCase):
         self.assertTrue([s for s in got["sounds"] if s[0] == "play"], got["sounds"])       # its sounds, sent to the page
 
     def test_its_menu_lies_over_a_wave_on_the_web_page(self):
-        got = on_a_page(["incomers"], ["\r"] + [""] * 12 + ["\x1b[B", "\r"] + [""] * 8)
+        got = on_a_page(["incomers"], ["\r"] + [""] * 12 + ["\x1b[B", "\x1b[B", "\r"] + [""] * 8)
         plain = got["plain"]
         self.assertIn("IN/CO", plain)
         self.assertIn("SIMULATOR", plain)

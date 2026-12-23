@@ -50,6 +50,9 @@
     "wave": "h2",
     "name": "SET 3: Defence drill",
     "formation_of": "set2",
+    "melody": {
+     "play": "full"
+    },
     "view": {
      "flip": false,
      "tint": "amber",
